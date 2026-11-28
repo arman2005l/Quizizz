@@ -67,14 +67,23 @@ type Quiz struct {
 }
 
 type Session struct {
-	ID             int64
-	QuizID         int64
-	JoinCode       string
-	EntryWindowSec int32
-	DurationSec    int32
-	StartsAt       pgtype.Timestamptz
-	Status         string
-	CreatedAt      pgtype.Timestamptz
+	ID                int64
+	QuizID            int64
+	JoinCode          string
+	EntryWindowSec    int32
+	DurationSec       int32
+	StartsAt          pgtype.Timestamptz
+	Status            string
+	CreatedAt         pgtype.Timestamptz
+	QuizTitle         string
+	EntryEndsAt       pgtype.Timestamptz
+	ShuffleQuestions  bool
+	ShuffleChoices    bool
+	AllowBacktracking bool
+	RequireStudentID  bool
+	RequireAccessKey  bool
+	ExpiresAt         pgtype.Timestamptz
+	ResultsReleasedAt pgtype.Timestamptz
 }
 
 type TeacherSession struct {

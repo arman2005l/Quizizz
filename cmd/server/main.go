@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"regexp"
 	"syscall"
 	"time"
 
@@ -51,7 +52,7 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	authStore := store.NewAuth(pool)
 	auth := httpapi.NewAuth(authStore, log, cfg.CookieSecure, cfg.SessionTTL, cfg.TempOwnerTTL)
 	mux := http.NewServeMux()
-	mux.Handle("/api/", auth.Routes())
+	mux.Handle("/api/", auth.Routes(store.NewQuizzes(pool)))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		probeCtx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
@@ -66,10 +67,15 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	})
 	if assets := web.Assets(); assets != nil {
 		files := http.FileServerFS(assets)
+		spaRoute := regexp.MustCompile(`^/(?:quizzes/[0-9]+(?:/exams/[0-9]+)?|j/[^/]+)$`)
 		mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 			if r.Method != http.MethodGet && r.Method != http.MethodHead {
 				w.Header().Set("Allow", "GET, HEAD")
 				http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
+				return
+			}
+			if spaRoute.MatchString(r.URL.Path) {
+				http.ServeFileFS(w, r, assets, "index.html")
 				return
 			}
 			files.ServeHTTP(w, r)

@@ -1,6 +1,18 @@
 <script>
   import { onMount, tick } from 'svelte';
   import { language, messages, theme } from './preferences.js';
+  import { api } from './api.js';
+  import Dashboard from './Dashboard.svelte';
+  import Editor from './Editor.svelte';
+  import Join from './Join.svelte';
+  import Projector from './Projector.svelte';
+
+  const joinRoute = location.pathname.match(/^\/j\/([^/]+)$/);
+  const teacherRoute = location.pathname.match(/^\/quizzes\/(\d+)(?:\/exams\/(\d+))?$/);
+  /** @param {string} code */
+  function readCode(code) {
+    try { return decodeURIComponent(code); } catch { return code; }
+  }
 
   let copy = $derived(messages[$language]);
   let owner = $state('anonymous');
@@ -14,18 +26,8 @@
 
   /** @param {string} path @param {string} method @param {{email: string, password: string}} [data] */
   async function request(path, method, data) {
-    let response;
-    try {
-      response = await fetch(path, {
-        method,
-        ...(data && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }),
-      });
-    } catch {
-      throw new Error('network_error');
-    }
-    if (response.status === 204) return;
-    const result = await response.json().catch(() => null);
-    if (!response.ok) throw new Error(result?.error ?? 'internal_error');
+    const result = await api(path, method, data);
+    if (result === undefined) return;
     if (!['anonymous', 'teacher', 'instant'].includes(result?.kind)) throw new Error('internal_error');
     owner = result.kind;
   }
@@ -39,7 +41,7 @@
     finally { pending = false; }
   }
 
-  onMount(() => { void run(() => request('/api/owner', 'GET')); });
+  onMount(() => { if (!joinRoute && !teacherRoute) void run(() => request('/owner', 'GET')); });
 
   /** @param {string} value */
   async function openAccount(value) {
@@ -54,7 +56,7 @@
   function submit(event) {
     event.preventDefault();
     void run(async () => {
-      await request('/api/auth/' + action, 'POST', { email, password });
+      await request('/auth/' + action, 'POST', { email, password });
       action = '';
       password = '';
     });
@@ -83,17 +85,26 @@
 </header>
 
 <main>
-  <section aria-labelledby="landing-title">
+  {#if joinRoute}
+    <Join code={readCode(joinRoute[1])} />
+  {:else if teacherRoute?.[2]}
+    <Projector quizId={teacherRoute[1]} examId={teacherRoute[2]} />
+  {:else if teacherRoute}
+    <Editor id={teacherRoute[1]} />
+  {:else}
+  <section class:landing={owner === 'anonymous'} class:owner-panel={owner !== 'anonymous'} aria-label={copy.brand}>
+    {#if owner === 'anonymous'}
     <p class="eyebrow">{copy.eyebrow}</p>
     <h1 id="landing-title">{copy.heading}</h1>
     <p class="intro">{copy.intro}</p>
+    {/if}
 
     {#if owner === 'teacher'}
       <p class="success" role="status">{copy.teacherReady}</p>
       <button disabled={pending} onclick={() => run(async () => {
-        await request('/api/auth/logout', 'POST');
+        await request('/auth/logout', 'POST');
         owner = 'anonymous';
-        await request('/api/owner', 'GET');
+        await request('/owner', 'GET');
       })}>{copy.logout}</button>
     {:else}
       {#if owner === 'instant'}
@@ -121,10 +132,10 @@
       {:else}
         <div class="actions">
           {#if owner === 'anonymous'}
-            <button class="primary" disabled={pending} onclick={() => run(() => request('/api/auth/instant', 'POST'))}>{copy.instant}</button>
+            <button class="primary" disabled={pending} onclick={() => run(() => request('/auth/instant', 'POST'))}>{copy.instant}</button>
           {:else}
             <button disabled={pending} onclick={() => run(async () => {
-              await request('/api/auth/instant/exit', 'POST');
+              await request('/auth/instant/exit', 'POST');
               owner = 'anonymous';
             })}>{copy.exit}</button>
           {/if}
@@ -135,6 +146,10 @@
     {#if pending}<p class="hint" role="status">{copy.waiting}</p>{/if}
     {#if error}<p class="error" role="alert">{Object.hasOwn(copy.errors, error) ? copy.errors[/** @type {keyof typeof copy.errors} */ (error)] : copy.errors.internal_error}</p>{/if}
   </section>
+  {#if owner !== 'anonymous'}
+    {#key owner}<Dashboard />{/key}
+  {/if}
+  {/if}
 </main>
 
 <style>
@@ -151,8 +166,8 @@
   .brand { color: var(--primary); font-weight: 750; text-decoration: none; }
   .preferences, .actions { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); }
   .preferences label { font-size: .875rem; }
-  main { padding: clamp(1rem, 5vw, 4rem) var(--space-4); }
-  section {
+  main { max-inline-size: 80rem; margin-inline: auto; padding: clamp(1rem, 4vw, 3rem) var(--space-4); }
+  .landing {
     max-inline-size: 44rem;
     margin-inline: auto;
     padding: clamp(1.25rem, 5vw, 4rem);
@@ -161,6 +176,7 @@
     background: var(--surface);
     box-shadow: var(--shadow);
   }
+  .owner-panel { margin-block-end: var(--space-4); }
   h1 { margin-block: var(--space-3); font-size: clamp(2rem, 6vw, 3.75rem); line-height: 1.2; }
   .eyebrow { color: var(--primary); font-size: .875rem; font-weight: 750; margin: 0; }
   .intro { color: var(--muted); margin-block: 0 var(--space-5); }

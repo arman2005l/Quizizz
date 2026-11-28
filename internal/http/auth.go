@@ -125,7 +125,7 @@ func (a *Auth) WithCurrentOwner(next http.Handler) http.Handler {
 	})
 }
 
-func (a *Auth) Routes() http.Handler {
+func (a *Auth) Routes(quizzes ...*store.Quizzes) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/auth/register", a.credentials(true))
 	mux.HandleFunc("POST /api/auth/login", a.credentials(false))
@@ -135,6 +135,9 @@ func (a *Auth) Routes() http.Handler {
 	mux.Handle("GET /api/owner", a.WithCurrentOwner(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, CurrentOwner(r.Context()))
 	})))
+	for _, quizStore := range quizzes {
+		newQuizAPI(a, quizStore).register(mux)
+	}
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { problem(w, http.StatusNotFound, "not_found") })
 	guard := http.NewCrossOriginProtection()
 	guard.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

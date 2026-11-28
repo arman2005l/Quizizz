@@ -1,8 +1,9 @@
 # Quick Quiz
 
-Phase 1 provides teacher registration and sign-in, a temporary workspace without
-an account, and the Persian/English landing page. The quiz and student flows
-and Claim Flow are deferred.
+Teachers can create and run quizzes in an account or a temporary workspace.
+The English and Persian interface includes a question editor, exam history,
+and a projector with a join link, QR code, and entry countdown. The student
+link only shows whether the exam is open; it does not start an attempt.
 
 Use Go 1.25 or later, Node.js 22.12 or later, and PostgreSQL 15 or later. Create
 a PostgreSQL role and a database owned by it, then set the connection string:
@@ -23,6 +24,83 @@ Open the address printed by Vite. The frontend proxies API and health requests t
 `npm run check --prefix web` for frontend checks. Run `make generate` after
 changing SQL queries or schema. `make build` emits `bin/quickquiz`, a Go binary
 with the frontend and both fonts embedded.
+
+## Try Phase 2
+
+1. After `make migrate` and `make dev`, open the Vite address and select
+   **Start quickly (no account)**, or sign in with a teacher account.
+2. Enter a quiz title and select **Create quiz**. Set the entry and per-student
+   times in minutes, choose the defaults you want, and select **Save settings**.
+3. Select **Add question**. Enter a prompt and either two to six single-choice
+   options or select **True / false**. Mark one correct answer and select
+   **Save question**. Add a second question to try **Move up** or **Move down**.
+4. Select **Start exam**. The projector shows the join code, QR, URL,
+   countdown and a placeholder joined count of zero. Open the join URL in a
+   private window to see the open state. To scan from a phone on the same
+   network, run with `make dev VITE_HOST=0.0.0.0` and open Vite's network
+   address on the teacher device before starting the exam. The QR uses the
+   address in the teacher's browser.
+5. Select **Close entry early** and refresh the student page to see the
+   closed state. Replace the code with `000000` to see the missing state.
+6. Go **Back to quiz**. Settings remain editable; questions are locked.
+   Use **Duplicate quiz** to make an editable copy. **Exam history** reopens
+   a projector page.
+
+## Phase 2 API
+
+All routes below use the current owner's cookie except public code resolution.
+An unauthenticated teacher request returns `401 owner_required`; an ID
+outside the current workspace returns `404 not_found`. Errors use
+`{"error":"code"}`.
+
+| Method and path | Behavior |
+| --- | --- |
+| `GET /api/quizzes` | List owned quizzes. |
+| `POST /api/quizzes` | Create a quiz; `{"title":"Example"}` uses defaults. |
+| `GET /api/quizzes/{quiz}` | Get settings, lock state and ordered questions. |
+| `PUT /api/quizzes/{quiz}` | Replace title and default settings. |
+| `DELETE /api/quizzes/{quiz}` | Delete a quiz that has never run. |
+| `POST /api/quizzes/{quiz}/duplicate` | Copy settings and questions, with new IDs and no exams. |
+| `POST /api/quizzes/{quiz}/questions` | Append a question. |
+| `PUT /api/quizzes/{quiz}/questions/{question}` | Replace question content. |
+| `DELETE /api/quizzes/{quiz}/questions/{question}` | Delete a question. |
+| `PUT /api/quizzes/{quiz}/questions/reorder` | Set zero-based positions atomically using `{"question_ids":[2,1]}` containing every current question ID once. |
+| `POST /api/quizzes/{quiz}/start-exam` | Start immediately and return the exam snapshot and code. |
+| `GET /api/quizzes/{quiz}/exams` | List runs newest first. |
+| `GET /api/quizzes/{quiz}/exams/{exam}` | Read one exam with server time, entry cutoff and phase. |
+| `POST /api/quizzes/{quiz}/exams/{exam}/close` | End entry early; the per-student time remains unchanged. |
+| `GET /api/quizzes/{quiz}/exams/{exam}/participants` | Return an empty list for now. |
+| `GET /api/join/{code}` | Public, case insensitive and rate limited; returns only `exists`, `joinable`, and `title` if found. |
+
+Quiz writes use `title`, `entry_window_sec`, `duration_sec`,
+`shuffle_questions`, `shuffle_choices`, `allow_back`, and
+`require_student_id`. Timers accept 1–14,400 seconds. The defaults are
+15 minutes to join, 5 minutes per student, and backtracking enabled.
+Titles are limited to 160 characters. Question writes use `kind`
+(`single_choice` or `true_false`), `prompt` (up to 2,000 characters),
+`options` (each up to 400 characters), a zero-based `correct_index`,
+and `points` (0–100, defaults to 1). True/false uses the canonical
+options `["true","false"]`; the UI translates them. A quiz holds up to
+100 questions.
+
+An exam permanently locks question mutations and quiz deletion
+(`409 quiz_locked`) so its original questions remain available. Exam
+settings and titles are snapshotted. Entry includes the start instant and
+excludes the cutoff instant. After entry closes, the exam remains in
+progress for its snapshotted duration, then awaits results. Phase 2
+does not write a results release timestamp. Instant rows inherit their
+workspace's existing expiry; scheduled cleanup and **Exit and clear**
+cascade to exams and questions. Public resolution allows 120 requests
+per minute per connection peer and 1,800 per server process; clients
+behind a reverse proxy share its peer limit.
+
+Migration `00002_exam_snapshots.sql` adds and backfills session snapshots
+and stores the effective entry cutoff, instant expiry, and optional
+release time. It uses the existing ownership and cascade relationships.
+Run the full database integration suite with
+`TEST_DATABASE_URL="$DATABASE_URL" make test`. The database role needs
+permission to create a temporary test schema; the suite drops that
+schema when it finishes.
 
 | Environment variable | Default |
 | --- | --- |

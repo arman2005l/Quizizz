@@ -1,5 +1,6 @@
 GOOSE ?= go run github.com/pressly/goose/v3/cmd/goose@v3.26.0
 SQLC ?= go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.30.0
+VITE_HOST ?= localhost
 
 .PHONY: dev build migrate test generate
 
@@ -12,7 +13,7 @@ dev:
 	  ./bin/quickquiz-dev & server=$$!; \
 	  trap 'kill "$$server" 2>/dev/null || true; wait "$$server" 2>/dev/null || true' EXIT; \
 	  trap 'exit 130' INT TERM; \
-	  npm run dev --prefix web
+	  npm run dev --prefix web -- --host "$(VITE_HOST)"
 
 build:
 	npm ci --prefix web
