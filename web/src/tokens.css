@@ -1,0 +1,75 @@
+:root {
+  color-scheme: light;
+  --bg: #f4f6fa;
+  --surface: #fff;
+  --text: #131b2b;
+  --muted: #475569;
+  --border: #c8d0dc;
+  --control-border: #748297;
+  --primary: #1848b5;
+  --on-primary: #fff;
+  --primary-hover: #123888;
+  --primary-soft: #e8efff;
+  --success: #166534;
+  --success-soft: #e8f7ed;
+  --error: #9f2937;
+  --error-soft: #fff0f1;
+  --warning: #844600;
+  --warning-soft: #fff3d4;
+  --space-1: .375rem;
+  --space-2: .75rem;
+  --space-3: 1rem;
+  --space-4: 1.5rem;
+  --space-5: 2rem;
+  --radius: .75rem;
+  --radius-lg: 1.5rem;
+  --shadow: 0 12px 40px rgb(18 34 65 / 8%);
+  --ease: 150ms ease;
+  font-family: 'Inter Variable', system-ui, sans-serif;
+}
+
+:root:lang(fa) { font-family: 'Vazirmatn Variable', system-ui, sans-serif; }
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #141923;
+  --surface: #1d2533;
+  --text: #f1f5fb;
+  --muted: #b7c4d7;
+  --border: #3e4b60;
+  --control-border: #8294ac;
+  --primary: #9cbdff;
+  --on-primary: #101c30;
+  --primary-hover: #c2d6ff;
+  --primary-soft: #273956;
+  --success: #8de5ab;
+  --success-soft: #193728;
+  --error: #ffb3bb;
+  --error-soft: #45252e;
+  --warning: #ffcf83;
+  --warning-soft: #44331d;
+  --shadow: 0 12px 40px rgb(0 0 0 / 24%);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.6; }
+button, input, select {
+  min-block-size: 2.75rem;
+  max-inline-size: 100%;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  padding: var(--space-1) var(--space-2);
+  font: inherit;
+  transition: background-color var(--ease), border-color var(--ease);
+}
+button { cursor: pointer; font-weight: 650; }
+button:disabled { cursor: wait; opacity: .65; }
+button:hover:not(:disabled) { background: var(--primary-soft); }
+button.primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+button.primary:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); }
+:focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  :root { --ease: 0ms; }
+}
