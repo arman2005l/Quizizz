@@ -13,6 +13,7 @@
   let pending = $state(true);
   let error = $state('');
   let deadline = $state(0);
+  let joined = $state(0);
   let now = $state(performance.now());
   let remaining = $derived(Math.max(0, Math.ceil((deadline - now) / 1000)));
   let joinUrl = $derived(exam ? new URL('/j/' + exam.join_code, location.origin).href : '');
@@ -38,14 +39,17 @@
       now = performance.now();
       deadline = (started + now) / 2 + Date.parse(row.entry_ends_at) - Date.parse(row.server_time);
       exam = row;
+      const participants = await api(path + '/participants');
+      joined = participants.count;
     } catch (failure) { error = errorCode(failure); }
     finally { pending = false; }
   }
 
   onMount(() => {
     void load(false);
+    const refresh = setInterval(() => { if (!pending) void load(false); }, 5000);
     const interval = setInterval(() => { now = performance.now(); }, 200);
-    return () => clearInterval(interval);
+    return () => { clearInterval(interval); clearInterval(refresh); };
   });
 </script>
 
@@ -66,7 +70,7 @@
         <strong class="timer" role="timer" dir="ltr">
           {timer.format(Math.floor(remaining / 60))}:{timer.format(remaining % 60)}
         </strong>
-        <p>{copy.joined}: {formatNumber(0, $language)}</p>
+        <p>{copy.joined}: {formatNumber(joined, $language)}</p>
       </div>
     </div>
     {#if remaining}

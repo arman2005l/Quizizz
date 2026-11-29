@@ -85,3 +85,36 @@ UPDATE sessions SET entry_ends_at = least(entry_ends_at, greatest(starts_at, sql
 
 -- name: ResolveExam :one
 SELECT quiz_title, starts_at, entry_ends_at, expires_at FROM sessions WHERE join_code = $1;
+
+-- name: StudentExam :one
+SELECT p.*, s.quiz_id, s.quiz_title, s.entry_ends_at, s.duration_sec, s.shuffle_questions, s.shuffle_choices,
+    s.allow_backtracking, s.require_student_id, s.results_released_at, s.starts_at
+FROM participants p JOIN sessions s ON s.id = p.session_id WHERE p.token_hash = $1 AND s.join_code = $2;
+
+-- name: JoinParticipant :one
+INSERT INTO participants (session_id, first_name, last_name, student_id, normalized_name, normalized_student_id, token_hash, shuffle_seed)
+SELECT id, $2, $3, NULLIF($4, ''), $5, NULLIF($6, ''), $7, $8
+FROM sessions WHERE join_code = $1 AND starts_at <= $9::timestamptz AND entry_ends_at > $9::timestamptz
+RETURNING *;
+
+-- name: StartParticipant :one
+UPDATE participants SET started_at = COALESCE(started_at, $2::timestamptz), deadline = COALESCE(deadline, $2::timestamptz + s.duration_sec * interval '1 second')
+FROM sessions s WHERE participants.id = $1 AND participants.session_id = s.id RETURNING participants.*;
+
+-- name: QuestionsForParticipant :many
+SELECT q.* FROM questions q JOIN participants p ON p.session_id = (SELECT session_id FROM participants WHERE id = $1)
+WHERE q.quiz_id = (SELECT quiz_id FROM sessions WHERE id = p.session_id) ORDER BY q.position;
+
+-- name: UpsertAnswer :exec
+INSERT INTO answers (participant_id, question_id, response, is_correct, answered_at) VALUES ($1, $2, $3, false, $4)
+ON CONFLICT (participant_id, question_id) DO UPDATE SET response = EXCLUDED.response, answered_at = EXCLUDED.answered_at;
+
+-- name: SubmitParticipant :one
+UPDATE participants SET submitted_at = COALESCE(submitted_at, COALESCE(deadline, $2::timestamptz))
+WHERE id = $1 RETURNING *;
+
+-- name: AutoFinalizeParticipant :one
+UPDATE participants SET submitted_at = deadline WHERE id = $1 AND submitted_at IS NULL AND deadline IS NOT NULL AND deadline + $2 * interval '1 second' < $3::timestamptz RETURNING *;
+
+-- name: CountParticipants :one
+SELECT count(*)::bigint FROM participants WHERE session_id = $1;

@@ -36,6 +36,13 @@ func NewQuizzes(pool *pgxpool.Pool) *Quizzes {
 	return &Quizzes{pool: pool, queries: db.New(pool), code: service.NewJoinCode, now: time.Now}
 }
 
+func (store *Quizzes) Students() *StudentStore { return NewStudentStore(store.pool) }
+func (store *Quizzes) ParticipantCount(ctx context.Context, owner QuizOwner, quizID, examID int64) (int64, error) {
+	var n int64
+	err := store.pool.QueryRow(ctx, `SELECT count(*) FROM participants p JOIN sessions s ON s.id=p.session_id JOIN quizzes q ON q.id=s.quiz_id WHERE s.id=$1 AND q.id=$2 AND (q.owner_id=$3 OR q.temp_owner_id=$4)`, examID, quizID, owner.AccountID, owner.InstantID).Scan(&n)
+	return n, translateNotFound(err)
+}
+
 type Quiz struct {
 	ID int64 `json:"id"`
 	service.QuizInput

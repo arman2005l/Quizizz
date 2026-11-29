@@ -18,14 +18,16 @@ import (
 )
 
 type quizAPI struct {
-	auth    *Auth
-	store   *store.Quizzes
-	limiter resolveLimiter
-	now     func() time.Time
+	auth     *Auth
+	store    *store.Quizzes
+	limiter  resolveLimiter
+	now      func() time.Time
+	students *store.StudentStore
+	studentLimit studentRateLimiter
 }
 
 func newQuizAPI(auth *Auth, quizzes *store.Quizzes) *quizAPI {
-	return &quizAPI{auth: auth, store: quizzes, now: time.Now}
+	return &quizAPI{auth: auth, store: quizzes, now: time.Now, students: quizzes.Students()}
 }
 
 type quizHandler func(http.ResponseWriter, *http.Request, store.QuizOwner, int64, int64)
@@ -75,6 +77,11 @@ func (api *quizAPI) register(mux *http.ServeMux) {
 		})))
 	}
 	mux.HandleFunc("GET /api/join/{code}", api.resolve)
+	mux.HandleFunc("POST /api/exams/{code}/join", api.join)
+	mux.HandleFunc("GET /api/exams/{code}/state", api.studentState)
+	mux.HandleFunc("POST /api/exams/{code}/start", api.studentStart)
+	mux.HandleFunc("POST /api/exams/{code}/answers", api.studentAnswer)
+	mux.HandleFunc("POST /api/exams/{code}/submit", api.studentSubmit)
 }
 
 func routeID(r *http.Request, name string) (int64, bool) {
@@ -217,8 +224,8 @@ func (api *quizAPI) exam(w http.ResponseWriter, r *http.Request, owner store.Qui
 }
 
 func (api *quizAPI) participants(w http.ResponseWriter, r *http.Request, owner store.QuizOwner, quizID, examID int64) {
-	_, err := api.store.Exam(r.Context(), owner, quizID, examID, false)
-	api.respond(w, r, http.StatusOK, []struct{}{}, err)
+	count, err := api.store.ParticipantCount(r.Context(), owner, quizID, examID)
+	api.respond(w, r, http.StatusOK, map[string]int64{"count": count}, err)
 }
 
 func (api *quizAPI) resolve(w http.ResponseWriter, r *http.Request) {

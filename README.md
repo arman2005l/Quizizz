@@ -35,14 +35,17 @@ with the frontend and both fonts embedded.
    options or select **True / false**. Mark one correct answer and select
    **Save question**. Add a second question to try **Move up** or **Move down**.
 4. Select **Start exam**. The projector shows the join code, QR, URL,
-   countdown and a placeholder joined count of zero. Open the join URL in a
+   countdown and a polled joined count. Open the join URL in a
    private window to see the open state. To scan from a phone on the same
    network, run with `make dev VITE_HOST=0.0.0.0` and open Vite's network
    address on the teacher device before starting the exam. The QR uses the
    address in the teacher's browser.
 5. Select **Close entry early** and refresh the student page to see the
    closed state. Replace the code with `000000` to see the missing state.
-6. Go **Back to quiz**. Settings remain editable; questions are locked.
+6. In two browsers or phones, open the join URL. Enter distinct names, start,
+   refresh during the attempt, answer, and submit. A second browser verifies
+   duplicate-name rejection.
+7. Go **Back to quiz**. Settings remain editable; questions are locked.
    Use **Duplicate quiz** to make an editable copy. **Exam history** reopens
    a projector page.
 
@@ -71,6 +74,11 @@ outside the current workspace returns `404 not_found`. Errors use
 | `POST /api/quizzes/{quiz}/exams/{exam}/close` | End entry early; the per-student time remains unchanged. |
 | `GET /api/quizzes/{quiz}/exams/{exam}/participants` | Return an empty list for now. |
 | `GET /api/join/{code}` | Public, case insensitive and rate limited; returns only `exists`, `joinable`, and `title` if found. |
+| `POST /api/exams/{code}/join` | Join during entry and set the participant cookie. |
+| `GET /api/exams/{code}/state` | Resume participant state and timer metadata. |
+| `POST /api/exams/{code}/start` | Idempotently start and return questions without answers. |
+| `POST /api/exams/{code}/answers` | Idempotent answer upsert by stable option ID. |
+| `POST /api/exams/{code}/submit` | Idempotent submission with lazy expiry finalization. |
 
 Quiz writes use `title`, `entry_window_sec`, `duration_sec`,
 `shuffle_questions`, `shuffle_choices`, `allow_back`, and
@@ -150,3 +158,15 @@ backup directory:
 umask 077
 pg_dump --dbname="$DATABASE_URL" --format=custom --file="/var/backups/quickquiz/$(date -u +%Y%m%dT%H%M%SZ).dump"
 ```
+
+## Phase 3 student flow
+
+Phase 3 ends at the submitted/waiting screen. Scoring, results, SSE, and
+classes remain Phase 4/5 work. The participant cookie is scoped by join code.
+
+Manual checks: use two browsers or phones; join with distinct names, start,
+refresh mid-exam, disable and restore the network during an answer, clear the
+cookie, and inspect the Network tab to verify no correct answer is present.
+Try Arabic/Persian name variants (`ی/ي`, `ک/ك`), join at the last second of the
+entry window, and refresh after the personal deadline. The default answer grace
+is three seconds.

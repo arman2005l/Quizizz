@@ -1,42 +1,22 @@
 <script>
-  import {onMount} from 'svelte';
-  import {api, errorCode} from './api.js';
-  import ErrorMessage from './ErrorMessage.svelte';
-  import {language, messages} from './preferences.js';
-  /** @type {{code: string}} */
-  let {code} = $props();
-  let copy = $derived(messages[$language]);
-  let pending = $state(true);
-  let error = $state('');
-  /** @type {import('./api.js').ResolvedExam | undefined} */
-  let exam = $state();
-  async function check() {
-    pending = true;
-    error = '';
-    try { exam = await api('/join/' + encodeURIComponent(code)); }
-    catch (failure) { error = errorCode(failure); }
-    finally { pending = false; }
-  }
-  onMount(() => { void check(); });
+ import {onMount} from 'svelte'; import {api,errorCode} from './api.js'; import {language,messages,formatNumber} from './preferences.js'; import ErrorMessage from './ErrorMessage.svelte';
+ let {code}=$props(); let copy=$derived(messages[$language]); let screen=$state('loading'); let error=$state(''); let exam=$state(); let examState=$state();
+ /** @type {{id:number,prompt:string,options:{id:string,text:string}[]}[]} */
+ let questions=$state(/** @type {{id:number,prompt:string,options:{id:string,text:string}[]}[]} */ ([])); let index=$state(0);
+ /** @type {Record<string,string>} */ let answers=$state(/** @type {Record<string,string>} */ ({})); /** @type {Record<string,string>} */ let saving=$state(/** @type {Record<string,string>} */ ({})); let remaining=$state(0); let first=$state(''),last=$state(''),student=$state('');
+ async function load(){try{examState=await api('/exams/'+encodeURIComponent(code)+'/state');screen=examState.status==='submitted'?'waiting':examState.status==='in_progress'?'question':'rules'}catch(e){if(errorCode(e)==='participant_required'){try{exam=await api('/join/'+encodeURIComponent(code));screen=exam.joinable?'form':'error';if(!exam.joinable)error=exam.exists?'exam_closed':'not_found'}catch(f){error=errorCode(f);screen='error'}}else{error=errorCode(e);screen='error'}}}
+ async function join(){error='';try{await api('/exams/'+encodeURIComponent(code)+'/join','POST',{first_name:first,last_name:last,student_id:student});await load()}catch(e){error=errorCode(e)}}
+ async function start(){try{let result=await api('/exams/'+encodeURIComponent(code)+'/start','POST');questions=result.questions;examState={...examState,deadline:result.deadline,status:'in_progress'};screen='question';startClock()}catch(e){error=errorCode(e)}}
+ function startClock(){let tick=()=>{remaining=Math.max(0,Math.ceil((Date.parse(examState.deadline)-Date.now())/1000));if(remaining===0&&screen==='question'){void submit()}};tick();setInterval(tick,250)}
+ async function choose(/** @type {{id: string}} */ option){let q=questions[index];answers={...answers,[q.id]:option.id};saving={...saving,[q.id]:'saving'};try{await api('/exams/'+encodeURIComponent(code)+'/answers','POST',{question_id:q.id,option_id:option.id});saving={...saving,[q.id]:'saved'}}catch(e){saving={...saving,[q.id]:'failed'}}}
+ async function submit(){try{await api('/exams/'+encodeURIComponent(code)+'/submit','POST');screen='waiting'}catch(e){error=errorCode(e)}}
+ onMount(()=>{void load()});
 </script>
-
-<section class="panel join">
-  <h1>{copy.joinExam}</h1>
-  <ErrorMessage code={error} />
-  {#if pending}
-    <p role="status">{copy.waiting}</p>
-  {:else if !error && exam}
-    {#if exam.exists}<h2 dir="auto">{exam.title}</h2>{/if}
-    <p role="status" class:open={exam.joinable}>
-      {exam.joinable ? copy.joinOpen : exam.exists ? copy.joinClosed : copy.joinMissing}
-    </p>
-    {#if exam.joinable}<p class="muted">{copy.joinStub}</p>{/if}
-  {/if}
-  <p><bdi dir="ltr">{code}</bdi></p>
-  <button disabled={pending} onclick={check}>{copy.refresh}</button>
-</section>
-
-<style>
-  .join { max-inline-size: 32rem; margin-inline: auto; }
-  .open { color: var(--success); }
-</style>
+<section class="panel student" dir="auto"><h1>{copy.joinExam}</h1><ErrorMessage code={error}/>
+ {#if screen==='loading'}<p>{copy.waiting}</p>
+ {:else if screen==='form'}<form onsubmit={(e)=>{e.preventDefault();void join()}}><label>{copy.firstName}<input bind:value={first} required maxlength="80"/></label><label>{copy.lastName}<input bind:value={last} required maxlength="80"/></label><label>{copy.studentId}<input bind:value={student}/></label><button class="primary">{copy.join}</button></form>
+ {:else if screen==='rules'}<div><h2 dir="auto">{examState?.title}</h2><p>{formatNumber(examState?.question_count??0,$language)} {copy.questions} · {formatNumber(Math.ceil((examState?.duration_sec??0)/60),$language)} {copy.minutes}</p><p>{copy.rulesText}</p><button class="primary" onclick={start}>{copy.startExam}</button></div>
+ {:else if screen==='question'}{#if questions[index]}<p class="progress">{formatNumber(index+1,$language)} / {formatNumber(questions.length,$language)} <bdi dir="ltr">{Math.floor(remaining/60)}:{String(remaining%60).padStart(2,'0')}</bdi></p><h2 dir="auto">{questions[index].prompt}</h2><div class="options">{#each questions[index].options as option}<button class:selected={answers[questions[index].id]===option.id} onclick={()=>choose(option)} dir="auto">{option.text}</button>{/each}</div><p class="hint">{saving[questions[index].id]==='saving'?copy.saving:saving[questions[index].id]==='saved'?copy.answerSaved:saving[questions[index].id]==='failed'?copy.saveFailed:''}</p><div class="actions">{#if examState.allow_back}<button disabled={index===0} onclick={()=>index--}>{copy.previous}</button>{/if}{#if index<questions.length-1}<button onclick={()=>index++}>{copy.next}</button>{:else}<button class="primary" onclick={submit}>{copy.submit}</button>{/if}</div>{/if}
+ {:else if screen==='waiting'}<h2>{copy.submitted}</h2><p>{copy.waitingResults}</p>
+ {:else}<p>{copy.joinClosed}</p>{/if}</section>
+<style>.student{max-inline-size:42rem;margin:auto}.student form{display:grid;gap:1rem}.options{display:grid;gap:.75rem}.options button{min-block-size:3.5rem;text-align:start}.selected{outline:3px solid var(--primary)}.progress{display:flex;justify-content:space-between}.actions{display:flex;justify-content:space-between;gap:1rem;margin-block-start:1.5rem}</style>
