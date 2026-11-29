@@ -20,3 +20,13 @@ func TestShuffleDeterministic(t *testing.T) {
 		}
 	}
 }
+
+func TestNormalizeDescription(t *testing.T) {
+	got := NormalizeDescription("  one\r\ntwo\n\n\n\nthree  ")
+	if got != "one\ntwo\n\nthree" {
+		t.Fatalf("got %q", got)
+	}
+	if NormalizeDescription(" \n\r\n ") != "" {
+		t.Fatal("whitespace description should be empty")
+	}
+}

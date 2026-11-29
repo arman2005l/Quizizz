@@ -1,4 +1,4 @@
-/** @typedef {{ title: string, entry_window_sec: number, duration_sec: number, shuffle_questions: boolean, shuffle_choices: boolean, allow_back: boolean, require_student_id: boolean }} Settings */
+/** @typedef {{ title: string, description?: string, entry_window_sec: number, duration_sec: number, shuffle_questions: boolean, shuffle_choices: boolean, allow_back: boolean, require_student_id: boolean }} Settings */
 /** @typedef {Settings & {id: number}} Quiz */
 /** @typedef {{kind: 'single_choice' | 'true_false', prompt: string, options: string[], correct_index: number | null, points: number | undefined}} QuestionInput */
 /** @typedef {QuestionInput & {id: number, position: number}} Question */

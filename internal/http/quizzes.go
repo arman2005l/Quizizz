@@ -18,11 +18,11 @@ import (
 )
 
 type quizAPI struct {
-	auth     *Auth
-	store    *store.Quizzes
-	limiter  resolveLimiter
-	now      func() time.Time
-	students *store.StudentStore
+	auth         *Auth
+	store        *store.Quizzes
+	limiter      resolveLimiter
+	now          func() time.Time
+	students     *store.StudentStore
 	studentLimit studentRateLimiter
 }
 
@@ -209,7 +209,25 @@ func (api *quizAPI) reorder(w http.ResponseWriter, r *http.Request, owner store.
 }
 
 func (api *quizAPI) start(w http.ResponseWriter, r *http.Request, owner store.QuizOwner, quizID, _ int64) {
-	data, err := api.store.Start(r.Context(), owner, quizID)
+	var input struct {
+		Description string `json:"description"`
+	}
+	hasOverride := r.ContentLength != 0
+	if hasOverride && !readBody(w, r, &input) {
+		return
+	}
+	input.Description = service.NormalizeDescription(input.Description)
+	if len([]rune(input.Description)) > service.MaxDescription {
+		problem(w, http.StatusBadRequest, "description_too_long")
+		return
+	}
+	var data store.Exam
+	var err error
+	if hasOverride {
+		data, err = api.store.StartOverride(r.Context(), owner, quizID, input.Description)
+	} else {
+		data, err = api.store.Start(r.Context(), owner, quizID)
+	}
 	api.respond(w, r, http.StatusCreated, data, err)
 }
 

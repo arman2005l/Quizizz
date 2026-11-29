@@ -80,6 +80,11 @@ outside the current workspace returns `404 not_found`. Errors use
 | `POST /api/exams/{code}/answers` | Idempotent answer upsert by stable option ID. |
 | `POST /api/exams/{code}/submit` | Idempotent submission with lazy expiry finalization. |
 
+Quiz settings include an optional plain-text `description` (up to 2,000
+characters). `POST /api/quizzes/{quiz}/start-exam` accepts an optional
+`{"description":"..."}` override; the normalized value is snapshotted into
+that exam and is shown to students on the rules screen only.
+
 Quiz writes use `title`, `entry_window_sec`, `duration_sec`,
 `shuffle_questions`, `shuffle_choices`, `allow_back`, and
 `require_student_id`. Timers accept 1–14,400 seconds. The defaults are
@@ -164,9 +169,22 @@ pg_dump --dbname="$DATABASE_URL" --format=custom --file="/var/backups/quickquiz/
 Phase 3 ends at the submitted/waiting screen. Scoring, results, SSE, and
 classes remain Phase 4/5 work. The participant cookie is scoped by join code.
 
+Phase 3.5 adds an optional plain-text exam description. Teachers can save a
+default on the quiz and adjust it when starting a particular exam; the snapshot
+shown to students does not change if the quiz default is edited later. Empty or
+whitespace-only descriptions are stored as null, line endings are normalized,
+and descriptions are limited to 2,000 characters.
+
 Manual checks: use two browsers or phones; join with distinct names, start,
 refresh mid-exam, disable and restore the network during an answer, clear the
 cookie, and inspect the Network tab to verify no correct answer is present.
 Try Arabic/Persian name variants (`ی/ي`, `ک/ك`), join at the last second of the
 entry window, and refresh after the personal deadline. The default answer grace
 is three seconds.
+
+For Phase 3.5 specifically, save a quiz description, start an exam, edit the
+quiz default, and confirm the already-started exam still shows its original
+text. Start another exam with an override, try more than 2,000 characters,
+and verify `description_too_long`; submit whitespace-only text and confirm the
+student rules card is hidden. `GET /api/join/{code}` must never contain the
+description, while the cookie-authenticated state response does.

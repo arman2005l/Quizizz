@@ -148,7 +148,9 @@ func (store *Quizzes) List(ctx context.Context, owner QuizOwner) ([]Quiz, error)
 	rows, err := store.queries.ListOwnedQuizzes(ctx, db.ListOwnedQuizzesParams{OwnerID: owner.AccountID, TempOwnerID: owner.InstantID})
 	result := make([]Quiz, 0, len(rows))
 	for _, row := range rows {
-		result = append(result, quizView(row))
+		quiz := quizView(row)
+		_ = store.pool.QueryRow(ctx, `SELECT COALESCE(description,'') FROM quizzes WHERE id=$1`, row.ID).Scan(&quiz.Description)
+		result = append(result, quiz)
 	}
 	return result, err
 }
@@ -159,11 +161,16 @@ func (store *Quizzes) Create(ctx context.Context, owner QuizOwner, input service
 		EntryWindowSec: input.EntryWindowSec, DurationSec: input.DurationSec, ShuffleQuestions: input.ShuffleQuestions,
 		ShuffleChoices: input.ShuffleChoices, AllowBacktracking: input.AllowBack, RequireStudentID: input.RequireStudentID,
 	})
-	return quizView(row), translateNotFound(err)
+	if err == nil {
+		_, err = store.pool.Exec(ctx, `UPDATE quizzes SET description=NULLIF($1,'') WHERE id=$2`, service.NormalizeDescription(input.Description), row.ID)
+	}
+	result := quizView(row)
+	result.Description = service.NormalizeDescription(input.Description)
+	return result, translateNotFound(err)
 }
 
 func (store *Quizzes) Get(ctx context.Context, owner QuizOwner, id int64) (QuizDetail, error) {
-	return withQuiz(ctx, store, owner, id, readQuiz, func(queries *db.Queries, quiz db.Quiz) (QuizDetail, error) {
+	result, err := withQuiz(ctx, store, owner, id, readQuiz, func(queries *db.Queries, quiz db.Quiz) (QuizDetail, error) {
 		locked, err := queries.QuizHasExams(ctx, id)
 		if err != nil {
 			return QuizDetail{}, err
@@ -182,17 +189,33 @@ func (store *Quizzes) Get(ctx context.Context, owner QuizOwner, id int64) (QuizD
 		}
 		return detail, nil
 	})
+	if err == nil {
+		var description *string
+		if queryErr := store.pool.QueryRow(ctx, `SELECT description FROM quizzes WHERE id=$1`, id).Scan(&description); queryErr != nil {
+			return result, queryErr
+		}
+		if description != nil {
+			result.Description = *description
+		}
+	}
+	return result, err
 }
 
 func (store *Quizzes) Update(ctx context.Context, owner QuizOwner, id int64, input service.QuizInput) (Quiz, error) {
-	return withQuiz(ctx, store, owner, id, writeQuiz, func(queries *db.Queries, _ db.Quiz) (Quiz, error) {
+	result, err := withQuiz(ctx, store, owner, id, writeQuiz, func(queries *db.Queries, _ db.Quiz) (Quiz, error) {
 		row, err := queries.UpdateQuiz(ctx, db.UpdateQuizParams{
 			ID: id, Title: input.Title, EntryWindowSec: input.EntryWindowSec, DurationSec: input.DurationSec,
 			ShuffleQuestions: input.ShuffleQuestions, ShuffleChoices: input.ShuffleChoices,
 			AllowBacktracking: input.AllowBack, RequireStudentID: input.RequireStudentID,
 		})
-		return quizView(row), err
+		result := quizView(row)
+		return result, err
 	})
+	if err == nil {
+		result.Description = service.NormalizeDescription(input.Description)
+		_, err = store.pool.Exec(ctx, `UPDATE quizzes SET description=NULLIF($1,'') WHERE id=$2`, result.Description, id)
+	}
+	return result, err
 }
 
 func (store *Quizzes) Delete(ctx context.Context, owner QuizOwner, id int64) error {
@@ -203,13 +226,18 @@ func (store *Quizzes) Delete(ctx context.Context, owner QuizOwner, id int64) err
 }
 
 func (store *Quizzes) Duplicate(ctx context.Context, owner QuizOwner, id int64) (Quiz, error) {
-	return withQuiz(ctx, store, owner, id, readQuiz, func(queries *db.Queries, _ db.Quiz) (Quiz, error) {
+	result, err := withQuiz(ctx, store, owner, id, readQuiz, func(queries *db.Queries, _ db.Quiz) (Quiz, error) {
 		copy, err := queries.DuplicateQuiz(ctx, id)
 		if err != nil {
 			return Quiz{}, err
 		}
 		return quizView(copy), queries.DuplicateQuestions(ctx, db.DuplicateQuestionsParams{NewQuizID: copy.ID, SourceQuizID: id})
 	})
+	if err == nil {
+		_ = store.pool.QueryRow(ctx, `SELECT COALESCE(description,'') FROM quizzes WHERE id=$1`, id).Scan(&result.Description)
+		_, err = store.pool.Exec(ctx, `UPDATE quizzes SET description=NULLIF($1,'') WHERE id=$2`, result.Description, result.ID)
+	}
+	return result, err
 }
 
 func (store *Quizzes) SaveQuestion(ctx context.Context, owner QuizOwner, quizID, questionID int64, input service.QuestionInput) (Question, error) {
@@ -285,8 +313,20 @@ func (store *Quizzes) Reorder(ctx context.Context, owner QuizOwner, quizID int64
 	return err
 }
 
-func (store *Quizzes) Start(ctx context.Context, owner QuizOwner, quizID int64) (Exam, error) {
-	return withQuiz(ctx, store, owner, quizID, writeQuiz, func(queries *db.Queries, _ db.Quiz) (Exam, error) {
+func (store *Quizzes) Start(ctx context.Context, owner QuizOwner, quizID int64, descriptions ...string) (Exam, error) {
+	description := ""
+	if len(descriptions) > 0 {
+		description = descriptions[0]
+	}
+	return store.start(ctx, owner, quizID, description, len(descriptions) > 0)
+}
+
+func (store *Quizzes) StartOverride(ctx context.Context, owner QuizOwner, quizID int64, description string) (Exam, error) {
+	return store.start(ctx, owner, quizID, description, true)
+}
+
+func (store *Quizzes) start(ctx context.Context, owner QuizOwner, quizID int64, description string, override bool) (Exam, error) {
+	result, err := withQuiz(ctx, store, owner, quizID, writeQuiz, func(queries *db.Queries, _ db.Quiz) (Exam, error) {
 		rows, err := queries.ListQuestions(ctx, quizID)
 		if err != nil {
 			return Exam{}, err
@@ -307,6 +347,14 @@ func (store *Quizzes) Start(ctx context.Context, owner QuizOwner, quizID int64) 
 		}
 		return Exam{}, ErrJoinCodeUnavailable
 	})
+	if err == nil {
+		if !override {
+			_ = store.pool.QueryRow(ctx, `SELECT COALESCE(description,'') FROM quizzes WHERE id=$1`, quizID).Scan(&description)
+		}
+		_, err = store.pool.Exec(ctx, `UPDATE sessions SET description=NULLIF($1,'') WHERE id=$2`, service.NormalizeDescription(description), result.ID)
+		result.Description = service.NormalizeDescription(description)
+	}
+	return result, err
 }
 
 func (store *Quizzes) Exams(ctx context.Context, owner QuizOwner, quizID int64) ([]Exam, error) {

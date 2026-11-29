@@ -1,14 +1,17 @@
 package service
 
 import (
+	"regexp"
 	"strings"
 	"unicode/utf8"
 )
 
 const MaxQuestions = 100
+const MaxDescription = 2000
 
 type QuizInput struct {
 	Title            string `json:"title"`
+	Description      string `json:"description"`
 	EntryWindowSec   int32  `json:"entry_window_sec"`
 	DurationSec      int32  `json:"duration_sec"`
 	ShuffleQuestions bool   `json:"shuffle_questions"`
@@ -23,7 +26,16 @@ func DefaultQuiz() QuizInput {
 
 func (quiz *QuizInput) Validate() bool {
 	quiz.Title = strings.TrimSpace(quiz.Title)
-	return validText(quiz.Title, 160) && validTimer(quiz.EntryWindowSec) && validTimer(quiz.DurationSec)
+	quiz.Description = NormalizeDescription(quiz.Description)
+	return validText(quiz.Title, 160) && validTimer(quiz.EntryWindowSec) && validTimer(quiz.DurationSec) && utf8.RuneCountInString(quiz.Description) <= MaxDescription
+}
+
+var blankLines = regexp.MustCompile(`\n(?:[ \t]*\n){2,}`)
+
+func NormalizeDescription(value string) string {
+	value = strings.ReplaceAll(strings.ReplaceAll(value, "\r\n", "\n"), "\r", "\n")
+	value = strings.TrimSpace(value)
+	return blankLines.ReplaceAllString(value, "\n\n")
 }
 
 func validTimer(seconds int32) bool { return seconds >= 1 && seconds <= 14400 }

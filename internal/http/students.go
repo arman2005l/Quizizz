@@ -75,7 +75,7 @@ func (api *quizAPI) studentState(w http.ResponseWriter, r *http.Request) {
 	if s.SubmittedAt != nil {
 		status = "submitted"
 	}
-	writeJSON(w, 200, map[string]any{"title": s.Title, "phase": phase, "server_time": now.UTC(), "status": status, "deadline": s.Deadline, "results_release_time": s.ResultsReleasedAt, "allow_back": s.AllowBack, "question_count": api.questionCount(r, s), "duration_sec": s.DurationSec})
+	writeJSON(w, 200, map[string]any{"title": s.Title, "description": s.Description, "phase": phase, "server_time": now.UTC(), "status": status, "deadline": s.Deadline, "results_release_time": s.ResultsReleasedAt, "allow_back": s.AllowBack, "question_count": api.questionCount(r, s), "duration_sec": s.DurationSec})
 }
 func (api *quizAPI) questionCount(r *http.Request, s store.StudentState) int {
 	qs, _ := api.students.Questions(r.Context(), s)

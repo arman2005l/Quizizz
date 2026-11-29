@@ -14,7 +14,7 @@
   let exams = $state([]);
   /** @type {import('./api.js').Settings} */
   let settings = $state({title: '', entry_window_sec: 900, duration_sec: 300, shuffle_questions: false,
-    shuffle_choices: false, allow_back: true, require_student_id: false});
+    shuffle_choices: false, allow_back: true, require_student_id: false, description: ''});
   let savedSettings = $state('');
   /** @type {number | undefined} */
   let entry = $state(15);
@@ -26,6 +26,7 @@
   let busy = $state(true);
   let status = $state('');
   let error = $state('');
+  let startDescription = $state('');
   let timersValid = $derived([entry, duration].every(value =>
     value !== undefined && Number.isFinite(value) && Math.round(value * 60) >= 1 && value <= 240));
   let settingsInput = $derived({...settings, entry_window_sec: Math.round((entry ?? 0) * 60),
@@ -43,8 +44,8 @@
 
   /** @param {import('./api.js').Settings} row */
   function showSettings(row) {
-    const {title, entry_window_sec, duration_sec, shuffle_questions, shuffle_choices, allow_back, require_student_id} = row;
-    const fields = {title, entry_window_sec, duration_sec, shuffle_questions, shuffle_choices, allow_back, require_student_id};
+    const {title, description, entry_window_sec, duration_sec, shuffle_questions, shuffle_choices, allow_back, require_student_id} = row;
+    const fields = {title, description: description ?? '', entry_window_sec, duration_sec, shuffle_questions, shuffle_choices, allow_back, require_student_id};
     settings = fields;
     entry = Number((entry_window_sec / 60).toFixed(4));
     duration = Number((duration_sec / 60).toFixed(4));
@@ -152,8 +153,13 @@
   }
 
   function start() {
+    startDescription = settings.description ?? '';
+    status = 'start_edit';
+  }
+
+  function confirmStart() {
     void run(async () => {
-      const row = await api(path + '/start-exam', 'POST');
+      const row = await api(path + '/start-exam', 'POST', {description: startDescription});
       location.assign('/quizzes/' + id + '/exams/' + row.id);
     });
   }
@@ -189,6 +195,8 @@
       <form onsubmit={saveSettings}>
         <fieldset disabled={busy}>
           <label>{copy.quizTitle}<input dir="auto" bind:value={settings.title} required maxlength="160" /></label>
+          <label>{copy.descriptionLabel}<textarea rows="5" dir="auto" bind:value={settings.description} maxlength="2000"></textarea></label>
+          <p class="hint">{copy.descriptionHint} · {settings.description?.length ?? 0}/2000</p>
           <label>{copy.entryMinutes}<input type="number" dir="ltr" min="0" max="240" step="any" bind:value={entry} required /></label>
           <label>{copy.durationMinutes}<input type="number" dir="ltr" min="0" max="240" step="any" bind:value={duration} required /></label>
           {#if !timersValid}<p class="notice error">{copy.timerValidation}</p>{/if}
@@ -199,6 +207,14 @@
           <button disabled={!dirty || !validText(settings.title, 160) || !timersValid}>{copy.saveSettings}</button>
         </fieldset>
       </form>
+      {#if status === 'start_edit'}
+        <div class="start-card">
+          <h3>{copy.startDescriptionTitle}</h3>
+          <label>{copy.descriptionLabel}<textarea rows="6" dir="auto" bind:value={startDescription} maxlength="2000"></textarea></label>
+          <p class="hint">{startDescription.length}/2000</p>
+          <div class="row"><button class="primary" disabled={startDescription.length > 2000} onclick={confirmStart}>{copy.confirmStart}</button><button onclick={() => { status = ''; }}>{copy.cancel}</button></div>
+        </div>
+      {/if}
       {#if !quiz.locked}
         <button class="danger spaced" disabled={busy || !!draft} onclick={deleteQuiz}>{copy.deleteQuiz}</button>
       {/if}

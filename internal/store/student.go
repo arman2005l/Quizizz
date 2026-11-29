@@ -47,7 +47,7 @@ type StudentState struct {
 	StudentID                                                     *string
 	ShuffleSeed                                                   int64
 	StartedAt, Deadline, SubmittedAt                              *time.Time
-	Title                                                         string
+	Title, Description                                            string
 	EntryEndsAt, StartsAt                                         time.Time
 	ResultsReleasedAt                                             *time.Time
 	DurationSec                                                   int32
@@ -58,7 +58,7 @@ func scanState(row pgx.Row) (StudentState, error) {
 	var s StudentState
 	var submitted, started, deadline, released *time.Time
 	var studentID *string
-	err := row.Scan(&s.ID, &s.SessionID, &s.TokenHash, &s.FirstName, &s.LastName, &studentID, &s.ShuffleSeed, &started, &deadline, &submitted, &s.Title, &s.EntryEndsAt, &released, &s.StartsAt, &s.DurationSec, &s.ShuffleQuestions, &s.ShuffleChoices, &s.AllowBack, &s.RequireStudentID)
+	err := row.Scan(&s.ID, &s.SessionID, &s.TokenHash, &s.FirstName, &s.LastName, &studentID, &s.ShuffleSeed, &started, &deadline, &submitted, &s.Title, &s.Description, &s.EntryEndsAt, &released, &s.StartsAt, &s.DurationSec, &s.ShuffleQuestions, &s.ShuffleChoices, &s.AllowBack, &s.RequireStudentID)
 	if err != nil {
 		return s, err
 	}
@@ -70,7 +70,7 @@ func scanState(row pgx.Row) (StudentState, error) {
 	return s, nil
 }
 
-const stateSQL = `SELECT p.id,p.session_id,p.token_hash,p.first_name,p.last_name,p.student_id,p.shuffle_seed,p.started_at,p.deadline,p.submitted_at,s.quiz_title,s.entry_ends_at,s.results_released_at,s.starts_at,s.duration_sec,s.shuffle_questions,s.shuffle_choices,s.allow_backtracking,s.require_student_id FROM participants p JOIN sessions s ON s.id=p.session_id WHERE p.token_hash=$1 AND s.join_code=$2`
+const stateSQL = `SELECT p.id,p.session_id,p.token_hash,p.first_name,p.last_name,p.student_id,p.shuffle_seed,p.started_at,p.deadline,p.submitted_at,s.quiz_title,COALESCE(s.description,''),s.entry_ends_at,s.results_released_at,s.starts_at,s.duration_sec,s.shuffle_questions,s.shuffle_choices,s.allow_backtracking,s.require_student_id FROM participants p JOIN sessions s ON s.id=p.session_id WHERE p.token_hash=$1 AND s.join_code=$2`
 
 func (s *StudentStore) State(ctx context.Context, code string, token []byte) (StudentState, error) {
 	state, err := scanState(s.pool.QueryRow(ctx, stateSQL, hashToken(token), code))
