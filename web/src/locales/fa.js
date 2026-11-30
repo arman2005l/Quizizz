@@ -1,4 +1,11 @@
 export default {
+  classAnalytics: 'تحلیل کلاس', classOverview: 'نمای کلی', classTrend: 'روند آزمون‌ها', classStudents: 'دانش‌آموزان',
+  examsHeld: 'آزمون‌های برگزارشده', averageParticipation: 'میانگین مشارکت', overallAverage: 'میانگین کل',
+  examDate: 'تاریخ آزمون', matchBasis: 'مبنای تطبیق', examsTaken: 'آزمون‌های شرکت‌کرده', examsMissed: 'آزمون‌های غایب',
+  bestPercent: 'بهترین', latestPercent: 'آخرین', approximateMatch: 'تطبیق تقریبی',
+  approximateMatchHint: 'تطبیق بر اساس نام تقریبی است؛ برای تطبیق دقیق از شماره دانش‌آموزی استفاده کنید.',
+  hardestQuestions: 'سخت‌ترین پرسش‌ها', noClassExams: 'هنوز آزمونی در این کلاس برگزار نشده است.',
+  noClassStudents: 'آمار دانش‌آموزان پس از نهایی شدن تلاش‌ها نمایش داده می‌شود.', noClassQuestions: 'سختی پرسش‌ها پس از نهایی شدن تلاش‌ها نمایش داده می‌شود.',
   optionalAccount: 'ساخت حساب کاربری (اختیاری)', studentAccount: 'حساب دانش‌آموز', myResults: 'نتایج من',
   saveResultPrompt: 'این نتیجه را در حساب خود ذخیره کنید تا بعداً به آن دسترسی داشته باشید.',
   saveResult: 'ذخیرهٔ نتیجه در حساب', resultLinked: 'آزمون شما به حساب متصل شد. پس از انتشار، نتیجه در بخش نتایج من نمایش داده می‌شود.',

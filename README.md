@@ -137,6 +137,24 @@ Filter quizzes with `?class=all`, `?class=unassigned` or a class ID.
 Login and registration accept `save_current_work: true` to claim the
 workspace identified by the browser's instant cookie.
 
+### Class analytics
+
+Select a class on the teacher dashboard and open **Class analytics**.
+The overview, exam trend, student roster and hardest questions use finalized
+attempts only (including did-not-start attempts with a zero score). Exam
+summaries are ordered by start date, with exam ID breaking ties. The overall
+average is weighted by attempts; participation is finalized attempts per exam.
+Missed exams are those without a matching finalized attempt.
+
+Student IDs take precedence. Attempts without IDs are grouped by normalized
+name and marked approximate; they are not merged into ID-based groups even
+if the names match. Question difficulty includes unanswered questions in the
+denominator and combines repeated exams of the same quiz question.
+Export the full roster as a UTF-8 CSV from the Students section.
+
+The account-only endpoints are `GET /api/teacher/classes/{id}/analytics`
+and `GET /api/teacher/classes/{id}/export.csv`.
+
 ### Optional student accounts
 
 Students can join without signing in. Choose the optional account checkbox

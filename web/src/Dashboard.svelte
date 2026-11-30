@@ -92,6 +92,7 @@
       </label>
       <button disabled={pending} onclick={() => openDialog('create')}>{copy.createClass}</button>
       {#each classes.filter(item => String(item.id) === filter) as item (item.id)}
+        <a href={'/classes/'+item.id}>{copy.classAnalytics}</a>
         <button disabled={pending} onclick={() => openDialog('rename', item)}>{copy.renameClass}</button>
         <button disabled={pending} onclick={() => openDialog('delete', item)}>{copy.deleteClass}</button>
       {/each}

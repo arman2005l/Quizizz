@@ -1,4 +1,11 @@
 export default {
+  classAnalytics: 'Class analytics', classOverview: 'Overview', classTrend: 'Exam trend', classStudents: 'Students',
+  examsHeld: 'Exams held', averageParticipation: 'Average participation', overallAverage: 'Overall average',
+  examDate: 'Exam date', matchBasis: 'Match basis', examsTaken: 'Exams taken', examsMissed: 'Exams missed',
+  bestPercent: 'Best', latestPercent: 'Latest', approximateMatch: 'Approximate match',
+  approximateMatchHint: 'Name-based matches are approximate; use student IDs for reliable matching.',
+  hardestQuestions: 'Hardest questions', noClassExams: 'No exams in this class yet.',
+  noClassStudents: 'Student statistics appear after attempts are finalized.', noClassQuestions: 'Question difficulty appears after attempts are finalized.',
   optionalAccount: 'Create an account (optional)', studentAccount: 'Student account', myResults: 'My results',
   saveResultPrompt: 'Save this result to an account so you can return to it later.',
   saveResult: 'Save this result to an account', resultLinked: 'Your attempt is linked. Your result will appear in My results when released.',

@@ -34,13 +34,7 @@ func CSVFilename(title string, date time.Time) string {
 }
 
 func WriteCSV(writer io.Writer, participants []ExportParticipant) error {
-	if _, err := io.WriteString(writer, "\xEF\xBB\xBF"); err != nil {
-		return err
-	}
-	output := csv.NewWriter(writer)
-	if err := output.Write([]string{"name", "student_id", "status", "score", "max_score", "percent", "started_at", "submitted_at"}); err != nil {
-		return err
-	}
+	rows := make([][]string, 0, len(participants))
 	number := func(value *int64) string {
 		if value == nil {
 			return ""
@@ -59,6 +53,29 @@ func WriteCSV(writer io.Writer, participants []ExportParticipant) error {
 			percent = strconv.FormatFloat(Percent(*participant.Score, *participant.MaxScore), 'f', 2, 64)
 		}
 		cells := []string{participant.Name, participant.StudentID, participant.Status, number(participant.Score), number(participant.MaxScore), percent, date(participant.StartedAt), date(participant.SubmittedAt)}
+		rows = append(rows, cells)
+	}
+	return writeCSVRows(writer, []string{"name", "student_id", "status", "score", "max_score", "percent", "started_at", "submitted_at"}, rows)
+}
+
+func WriteClassRosterCSV(writer io.Writer, students []ClassStudent) error {
+	rows := make([][]string, 0, len(students))
+	percent := func(value float64) string { return strconv.FormatFloat(value, 'f', 2, 64) }
+	for _, student := range students {
+		rows = append(rows, []string{student.Name, student.StudentID, student.MatchBasis, strconv.Itoa(student.ExamsTaken), strconv.Itoa(student.ExamsMissed), percent(student.AveragePercent), percent(student.BestPercent), percent(student.LatestPercent)})
+	}
+	return writeCSVRows(writer, []string{"name", "student_id", "match_basis", "exams_taken", "exams_missed", "average_percent", "best_percent", "latest_percent"}, rows)
+}
+
+func writeCSVRows(writer io.Writer, header []string, rows [][]string) error {
+	if _, err := io.WriteString(writer, "\xEF\xBB\xBF"); err != nil {
+		return err
+	}
+	output := csv.NewWriter(writer)
+	if err := output.Write(header); err != nil {
+		return err
+	}
+	for _, cells := range rows {
 		for index, cell := range cells {
 			if len(cell) > 0 && strings.ContainsRune("=+-@\t\r", rune(cell[0])) {
 				cells[index] = "'" + cell
