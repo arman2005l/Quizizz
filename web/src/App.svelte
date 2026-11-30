@@ -6,9 +6,10 @@
   import Editor from './Editor.svelte';
   import Join from './Join.svelte';
   import Projector from './Projector.svelte';
+  import TeacherExam from './TeacherExam.svelte';
 
   const joinRoute = location.pathname.match(/^\/j\/([^/]+)$/);
-  const teacherRoute = location.pathname.match(/^\/quizzes\/(\d+)(?:\/exams\/(\d+))?$/);
+  const teacherRoute = location.pathname.match(/^\/quizzes\/(\d+)(?:\/exams\/(\d+)(?:\/(projector))?)?$/);
   /** @param {string} code */
   function readCode(code) {
     try { return decodeURIComponent(code); } catch { return code; }
@@ -88,7 +89,11 @@
   {#if joinRoute}
     <Join code={readCode(joinRoute[1])} />
   {:else if teacherRoute?.[2]}
-    <Projector quizId={teacherRoute[1]} examId={teacherRoute[2]} />
+    {#if teacherRoute[3]}
+      <Projector quizId={teacherRoute[1]} examId={teacherRoute[2]} />
+    {:else}
+      <TeacherExam quizId={teacherRoute[1]} examId={teacherRoute[2]} />
+    {/if}
   {:else if teacherRoute}
     <Editor id={teacherRoute[1]} />
   {:else}
@@ -135,6 +140,7 @@
             <button class="primary" disabled={pending} onclick={() => run(() => request('/auth/instant', 'POST'))}>{copy.instant}</button>
           {:else}
             <button disabled={pending} onclick={() => run(async () => {
+              if (!confirm(copy.confirmClear)) return;
               await request('/auth/instant/exit', 'POST');
               owner = 'anonymous';
             })}>{copy.exit}</button>

@@ -3,16 +3,19 @@ package store
 import (
 	"context"
 	"quickquiz/internal/service"
+	"time"
 )
 
 type LiveParticipant struct {
-	ID            int64  `json:"id"`
-	FirstName     string `json:"first_name"`
-	LastName      string `json:"last_name"`
-	Status        string `json:"status"`
-	AnsweredCount int64  `json:"answered_count"`
-	Score         *int64 `json:"score"`
-	MaxScore      *int64 `json:"max_score"`
+	ID            int64      `json:"id"`
+	FirstName     string     `json:"first_name"`
+	LastName      string     `json:"last_name"`
+	StudentID     *string    `json:"student_id"`
+	SubmittedAt   *time.Time `json:"submitted_at"`
+	Status        string     `json:"status"`
+	AnsweredCount int64      `json:"answered_count"`
+	Score         *int64     `json:"score"`
+	MaxScore      *int64     `json:"max_score"`
 }
 
 type LiveSnapshot struct {
@@ -31,7 +34,7 @@ func (store *Quizzes) LiveExam(ctx context.Context, owner QuizOwner, examID int6
 	return store.Exam(ctx, owner, quizID, examID, false)
 }
 
-const liveParticipantsSQL = `SELECT p.id,p.first_name,p.last_name,p.status,(SELECT count(*) FROM answers a WHERE a.participant_id=p.id),p.score,p.max_score FROM participants p WHERE p.session_id=$1`
+const liveParticipantsSQL = `SELECT p.id,p.first_name,p.last_name,p.student_id,p.submitted_at,p.status,(SELECT count(*) FROM answers a WHERE a.participant_id=p.id),p.score,p.max_score FROM participants p WHERE p.session_id=$1`
 
 func (store *Quizzes) LiveSnapshot(ctx context.Context, owner QuizOwner, examID int64) (LiveSnapshot, error) {
 	exam, err := store.LiveExam(ctx, owner, examID)
@@ -46,7 +49,7 @@ func (store *Quizzes) LiveSnapshot(ctx context.Context, owner QuizOwner, examID 
 	defer rows.Close()
 	for rows.Next() {
 		var participant LiveParticipant
-		if err := rows.Scan(&participant.ID, &participant.FirstName, &participant.LastName, &participant.Status, &participant.AnsweredCount, &participant.Score, &participant.MaxScore); err != nil {
+		if err := rows.Scan(&participant.ID, &participant.FirstName, &participant.LastName, &participant.StudentID, &participant.SubmittedAt, &participant.Status, &participant.AnsweredCount, &participant.Score, &participant.MaxScore); err != nil {
 			return out, err
 		}
 		out.Participants = append(out.Participants, participant)
@@ -58,6 +61,6 @@ func (store *Quizzes) LiveSnapshot(ctx context.Context, owner QuizOwner, examID 
 
 func (store *Quizzes) LiveParticipant(ctx context.Context, examID, participantID int64) (LiveParticipant, error) {
 	var participant LiveParticipant
-	err := store.pool.QueryRow(ctx, liveParticipantsSQL+` AND p.id=$2`, examID, participantID).Scan(&participant.ID, &participant.FirstName, &participant.LastName, &participant.Status, &participant.AnsweredCount, &participant.Score, &participant.MaxScore)
+	err := store.pool.QueryRow(ctx, liveParticipantsSQL+` AND p.id=$2`, examID, participantID).Scan(&participant.ID, &participant.FirstName, &participant.LastName, &participant.StudentID, &participant.SubmittedAt, &participant.Status, &participant.AnsweredCount, &participant.Score, &participant.MaxScore)
 	return participant, translateNotFound(err)
 }

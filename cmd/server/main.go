@@ -69,7 +69,7 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	})
 	if assets := web.Assets(); assets != nil {
 		files := http.FileServerFS(assets)
-		spaRoute := regexp.MustCompile(`^/(?:quizzes/[0-9]+(?:/exams/[0-9]+)?|j/[^/]+)$`)
+		spaRoute := regexp.MustCompile(`^/(?:quizzes/[0-9]+(?:/exams/[0-9]+(?:/projector)?)?|j/[^/]+)$`)
 		mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 			if r.Method != http.MethodGet && r.Method != http.MethodHead {
 				w.Header().Set("Allow", "GET, HEAD")

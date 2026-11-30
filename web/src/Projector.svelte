@@ -88,7 +88,7 @@
   });
 </script>
 
-<a class="back-link" href={'/quizzes/' + quizId}>{copy.backToQuiz}</a>
+<a class="back-link" href={'/quizzes/' + quizId + '/exams/' + examId}>{copy.backToExam}</a>
 <ErrorMessage code={error} />
 {#if !exam && pending}
   <p role="status">{copy.waiting}</p>
