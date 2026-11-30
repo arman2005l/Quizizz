@@ -98,34 +98,34 @@ func (store *Quizzes) ParticipantReport(ctx context.Context, owner QuizOwner, qu
 	return out, rows.Err()
 }
 func (store *Quizzes) ReleaseResults(ctx context.Context, owner QuizOwner, quizID, examID int64) error {
-	var ok bool
-	if err := store.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM sessions s JOIN quizzes q ON q.id=s.quiz_id WHERE s.id=$1 AND q.id=$2 AND (q.owner_id=$3 OR q.temp_owner_id=$4))`, examID, quizID, owner.AccountID, owner.InstantID).Scan(&ok); err != nil {
-		return err
-	}
-	if !ok {
-		return ErrNotFound
-	}
-	_, err := store.pool.Exec(ctx, `UPDATE sessions SET released_at=COALESCE(released_at,$2) WHERE id=$1`, examID, store.now())
-	if err != nil {
-		return err
-	}
-	rows, err := store.pool.Query(ctx, `SELECT id FROM participants WHERE session_id=$1`, examID)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	store.Events.Publish(examID, service.ExamEvent{Kind: "phase_changed"})
 	student := store.Students()
-	for rows.Next() {
+	err := pgx.BeginFunc(ctx, store.pool, func(tx pgx.Tx) error {
 		var id int64
-		if err = rows.Scan(&id); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT s.id FROM sessions s JOIN quizzes q ON q.id=s.quiz_id WHERE s.id=$1 AND q.id=$2 AND (q.owner_id=$3 OR q.temp_owner_id=$4) FOR UPDATE OF s`, examID, quizID, owner.AccountID, owner.InstantID).Scan(&id); err != nil {
 			return err
 		}
-		if _, err = student.Finalize(ctx, id, true); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE sessions SET released_at=COALESCE(released_at,$2),entry_ends_at=LEAST(entry_ends_at,GREATEST(starts_at,$2)) WHERE id=$1`, examID, store.now()); err != nil {
 			return err
 		}
+		rows, err := tx.Query(ctx, `SELECT id FROM participants WHERE session_id=$1 ORDER BY id`, examID)
+		if err != nil {
+			return err
+		}
+		ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+		if err != nil {
+			return err
+		}
+		for _, id := range ids {
+			if _, _, _, err = student.finalizeTx(ctx, tx, id, true); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err == nil {
+		store.Events.Publish(examID, service.ExamEvent{Kind: "phase_changed"})
 	}
-	return rows.Err()
+	return translateNotFound(err)
 }
 
 type Quiz struct {

@@ -89,6 +89,11 @@ func (api *quizAPI) register(mux *http.ServeMux) {
 		})))
 	}
 	mux.HandleFunc("GET /api/join/{code}", api.resolve)
+	mux.HandleFunc("POST /api/exams/{code}/link", api.linkAttempt)
+	mux.HandleFunc("GET /api/student/results", api.savedResults)
+	mux.HandleFunc("GET /api/student/results/{item}", api.savedResults)
+	mux.HandleFunc("DELETE /api/student/results/{item}", api.savedResults)
+	mux.HandleFunc("DELETE /api/student/account", api.deleteStudentAccount)
 	mux.HandleFunc("POST /api/exams/{code}/join", api.join)
 	mux.HandleFunc("GET /api/exams/{code}/state", api.studentState)
 	mux.HandleFunc("POST /api/exams/{code}/start", api.studentStart)

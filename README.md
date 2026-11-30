@@ -137,6 +137,26 @@ Filter quizzes with `?class=all`, `?class=unassigned` or a class ID.
 Login and registration accept `save_current_work: true` to claim the
 workspace identified by the browser's instant cookie.
 
+### Optional student accounts
+
+Students can join without signing in. Choose the optional account checkbox
+when joining, or save the attempt from the waiting or result screen. Register
+or sign in with a student account; the browser's participant cookie proves
+which attempt can be linked. An attempt can be linked to only one account.
+
+Visit `/student` to sign in, see saved results and their complete question
+review, or delete a result or the account. Saved results appear only after
+release and remain available after the original exam or workspace is deleted.
+Deleting a saved result does not recreate it on subsequent visits. Deleting
+the student account removes its saved results and unlinks its attempts.
+Teacher and student accounts use distinct role-checked sessions and the
+same password hashing; an email belongs to one account.
+
+Student endpoints: `POST /api/student/auth/register`, `POST /api/student/auth/login`
+(optional `link_code`), `POST /api/student/auth/logout`, `GET /api/student/owner`,
+`POST /api/exams/{code}/link`, `GET /api/student/results`,
+`GET/DELETE /api/student/results/{id}`, and `DELETE /api/student/account`.
+
 | Environment variable | Default |
 | --- | --- |
 | `DATABASE_URL` | Required |

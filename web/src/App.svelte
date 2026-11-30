@@ -7,8 +7,10 @@
   import Join from './Join.svelte';
   import Projector from './Projector.svelte';
   import TeacherExam from './TeacherExam.svelte';
+  import StudentAccount from './StudentAccount.svelte';
 
   const joinRoute = location.pathname.match(/^\/j\/([^/]+)$/);
+  const studentRoute = /^\/student(?:\/results)?\/?$/.test(location.pathname);
   const teacherRoute = location.pathname.match(/^\/quizzes\/(\d+)(?:\/exams\/(\d+)(?:\/(projector))?)?$/);
   /** @param {string} code */
   function readCode(code) {
@@ -43,7 +45,7 @@
     finally { pending = false; }
   }
 
-  onMount(() => { if (!joinRoute && !teacherRoute) void run(() => request('/owner', 'GET')); });
+  onMount(() => { if (!joinRoute && !teacherRoute && !studentRoute) void run(() => request('/owner', 'GET')); });
 
   /** @param {string} value */
   async function openAccount(value) {
@@ -66,7 +68,7 @@
 </script>
 
 <header>
-  <a class="brand" href="/">{copy.brand}</a>
+  <a class="brand" href={studentRoute || joinRoute ? '/student' : '/'}>{copy.brand}</a>
   <div class="preferences">
     <label>
       <span>{copy.language}</span>
@@ -89,6 +91,8 @@
 <main>
   {#if joinRoute}
     <Join code={readCode(joinRoute[1])} />
+  {:else if studentRoute}
+    <StudentAccount />
   {:else if teacherRoute?.[2]}
     {#if teacherRoute[3]}
       <Projector quizId={teacherRoute[1]} examId={teacherRoute[2]} />

@@ -48,12 +48,30 @@ func (store *Quizzes) RemoveParticipant(ctx context.Context, owner QuizOwner, ex
 }
 
 func (store *Quizzes) DeleteExam(ctx context.Context, owner QuizOwner, examID int64) error {
-	result, err := store.pool.Exec(ctx, `DELETE FROM sessions s USING quizzes q WHERE s.quiz_id=q.id AND s.id=$1 AND (q.owner_id=$2 OR q.temp_owner_id=$3)`, examID, owner.AccountID, owner.InstantID)
-	if err != nil {
+	err := pgx.BeginFunc(ctx, store.pool, func(tx pgx.Tx) error {
+		var id int64
+		if err := tx.QueryRow(ctx, `SELECT s.id FROM sessions s JOIN quizzes q ON s.quiz_id=q.id WHERE s.id=$1 AND (q.owner_id=$2 OR q.temp_owner_id=$3) FOR UPDATE OF s`, examID, owner.AccountID, owner.InstantID).Scan(&id); err != nil {
+			return err
+		}
+		student := store.Students()
+		rows, err := tx.Query(ctx, `SELECT p.id FROM participants p JOIN sessions s ON s.id=p.session_id WHERE s.id=$1 AND p.user_id IS NOT NULL AND NOT p.snapshot_saved AND COALESCE(s.released_at,s.entry_ends_at+s.duration_sec*interval '1 second') <= $2`, examID, store.now())
+		if err != nil {
+			return err
+		}
+		ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+		if err != nil {
+			return err
+		}
+		for _, id := range ids {
+			if _, _, _, err = student.finalizeTx(ctx, tx, id, true); err != nil {
+				return err
+			}
+		}
+		_, err = tx.Exec(ctx, `DELETE FROM sessions WHERE id=$1`, examID)
 		return err
-	}
-	if result.RowsAffected() == 0 {
-		return ErrNotFound
+	})
+	if err != nil {
+		return translateNotFound(err)
 	}
 	store.Events.Publish(examID, service.ExamEvent{Kind: "phase_changed"})
 	return nil

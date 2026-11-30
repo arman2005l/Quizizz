@@ -268,11 +268,23 @@ func (s *StudentStore) Finalize(ctx context.Context, participantID int64, force 
 	var changed bool
 	var examID int64
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		finalized, changed, examID, err = s.finalizeTx(ctx, tx, participantID, force)
+		return err
+	})
+	if err == nil && changed {
+		s.publish(examID, participantID, "participant_finalized")
+	}
+	return finalized, err
+}
+
+func (s *StudentStore) finalizeTx(ctx context.Context, tx pgx.Tx, participantID int64, force bool) (finalized, changed bool, examID int64, err error) {
+	err = func() error {
 		var status string
 		var started, deadline, submitted *time.Time
 		var entryEnd, released *time.Time
 		var duration int32
-		err := tx.QueryRow(ctx, `SELECT p.status,p.started_at,p.deadline,p.submitted_at,s.entry_ends_at,s.released_at,s.duration_sec,s.id FROM participants p JOIN sessions s ON s.id=p.session_id WHERE p.id=$1 FOR UPDATE`, participantID).Scan(&status, &started, &deadline, &submitted, &entryEnd, &released, &duration, &examID)
+		err := tx.QueryRow(ctx, `SELECT p.status,p.started_at,p.deadline,p.submitted_at,s.entry_ends_at,s.released_at,s.duration_sec,s.id FROM participants p JOIN sessions s ON s.id=p.session_id WHERE p.id=$1 FOR UPDATE OF p`, participantID).Scan(&status, &started, &deadline, &submitted, &entryEnd, &released, &duration, &examID)
 		if err != nil {
 			return err
 		}
@@ -312,6 +324,11 @@ func (s *StudentStore) Finalize(ctx context.Context, participantID int64, force 
 		if err != nil {
 			return err
 		}
+		type scoredAnswer struct {
+			id      int64
+			correct bool
+		}
+		var updates []scoredAnswer
 		defer rows.Close()
 		var score, max int64
 		for rows.Next() {
@@ -333,12 +350,16 @@ func (s *StudentStore) Finalize(ctx context.Context, participantID int64, force 
 			if ok {
 				score += int64(points)
 			}
-			if _, err = tx.Exec(ctx, `UPDATE answers SET is_correct=$3 WHERE participant_id=$1 AND question_id=$2`, participantID, qid, ok); err != nil {
-				return err
-			}
+			updates = append(updates, scoredAnswer{qid, ok})
 		}
 		if err = rows.Err(); err != nil {
 			return err
+		}
+		rows.Close()
+		for _, update := range updates {
+			if _, err = tx.Exec(ctx, `UPDATE answers SET is_correct=$3 WHERE participant_id=$1 AND question_id=$2`, participantID, update.id, update.correct); err != nil {
+				return err
+			}
 		}
 		var total int64
 		if err = tx.QueryRow(ctx, `SELECT COALESCE(sum(points),0) FROM questions WHERE quiz_id=(SELECT quiz_id FROM sessions WHERE id=(SELECT session_id FROM participants WHERE id=$1))`, participantID).Scan(&total); err != nil {
@@ -348,11 +369,11 @@ func (s *StudentStore) Finalize(ctx context.Context, participantID int64, force 
 			return err
 		}
 		return nil
-	})
-	if err == nil && changed {
-		s.publish(examID, participantID, "participant_finalized")
+	}()
+	if err == nil && finalized {
+		err = saveSnapshot(ctx, tx, participantID, s.now())
 	}
-	return finalized, err
+	return
 }
 func (s *StudentStore) Count(ctx context.Context, sessionID int64) (int64, error) {
 	var n int64
@@ -364,17 +385,16 @@ func (s *StudentStore) Sweep(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var id int64
-		if err = rows.Scan(&id); err != nil {
-			return err
-		}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
 		if _, err = s.Finalize(ctx, id, false); err != nil {
 			return err
 		}
 	}
-	return rows.Err()
+	return s.sweepLinked(ctx, 0)
 }
 func (s *StudentStore) ExtendInstantRetention(ctx context.Context) error {
 	_, err := s.pool.Exec(ctx, `UPDATE quizzes q SET expires_at=GREATEST(q.expires_at, r.release_at + interval '24 hours') FROM (SELECT s.quiz_id,COALESCE(s.released_at,s.entry_ends_at+s.duration_sec*interval '1 second') AS release_at FROM sessions s) r WHERE q.id=r.quiz_id AND q.temp_owner_id IS NOT NULL`)
@@ -413,8 +433,16 @@ func (s *StudentStore) Results(ctx context.Context, state StudentState) (Student
 		return StudentResult{}, ErrResultsNotReady
 	}
 	if state.Status != "submitted" && state.Status != "did_not_start" {
-		_, _ = s.Finalize(ctx, state.ID, true)
-		_ = s.pool.QueryRow(ctx, `SELECT status,score,max_score FROM participants WHERE id=$1`, state.ID).Scan(&state.Status, &state.Score, &state.MaxScore)
+		if _, err := s.Finalize(ctx, state.ID, true); err != nil {
+			return StudentResult{}, err
+		}
+		if err := s.pool.QueryRow(ctx, `SELECT status,score,max_score FROM participants WHERE id=$1`, state.ID).Scan(&state.Status, &state.Score, &state.MaxScore); err != nil {
+			return StudentResult{}, err
+		}
+	} else {
+		if _, err := s.Finalize(ctx, state.ID, true); err != nil {
+			return StudentResult{}, err
+		}
 	}
 	var score, max int64
 	if state.Score != nil {

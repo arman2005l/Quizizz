@@ -41,6 +41,7 @@ type Auth struct {
 	secure              bool
 	sessionTTL, tempTTL time.Duration
 	passwordSlots       chan struct{}
+	credentialLimit     studentRateLimiter
 }
 
 func NewAuth(s AuthStore, log *slog.Logger, secure bool, sessionTTL, tempTTL time.Duration) *Auth {
@@ -71,6 +72,7 @@ func CurrentOwner(ctx context.Context) Owner {
 
 const teacherCookie = "qq_teacher"
 const instantCookie = "qq_instant"
+const studentAccountCookie = "qq_student_account"
 
 func (a *Auth) cookieName(name string) string {
 	if a.secure {
@@ -134,6 +136,10 @@ func (a *Auth) Routes(quizzes ...*store.Quizzes) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/auth/register", a.credentials(true))
 	mux.HandleFunc("POST /api/auth/login", a.credentials(false))
+	mux.HandleFunc("POST /api/student/auth/register", a.credentials(true, true))
+	mux.HandleFunc("POST /api/student/auth/login", a.credentials(false, true))
+	mux.HandleFunc("POST /api/student/auth/logout", a.studentLogout)
+	mux.HandleFunc("GET /api/student/owner", a.studentOwner)
 	mux.HandleFunc("POST /api/auth/logout", a.logout)
 	mux.Handle("POST /api/auth/instant", a.WithCurrentOwner(http.HandlerFunc(a.instant)))
 	mux.Handle("POST /api/auth/instant/exit", a.WithCurrentOwner(http.HandlerFunc(a.exitInstant)))
@@ -151,12 +157,19 @@ func (a *Auth) Routes(quizzes ...*store.Quizzes) http.Handler {
 	return guard.Handler(mux)
 }
 
-func (a *Auth) credentials(register bool) http.HandlerFunc {
+func (a *Auth) credentials(register bool, studentRole ...bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		isStudent := len(studentRole) > 0 && studentRole[0]
+		if !a.credentialLimit.allow(clientKey(r), 20, time.Now()) {
+			w.Header().Set("Retry-After", "60")
+			problem(w, http.StatusTooManyRequests, "try_again")
+			return
+		}
 		var body struct {
 			Email           string `json:"email"`
 			Password        string `json:"password"`
 			SaveCurrentWork bool   `json:"save_current_work"`
+			LinkCode        string `json:"link_code"`
 		}
 		contentType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 		if contentType != "application/json" {
@@ -189,6 +202,18 @@ func (a *Auth) credentials(register bool) http.HandlerFunc {
 			return
 		}
 		expiry := time.Now().Add(a.sessionTTL)
+		if isStudent {
+			if body.SaveCurrentWork {
+				problem(w, 400, "invalid_request")
+				return
+			}
+			a.studentCredentials(w, r, register, email, body.Password, token, expiry, body.LinkCode)
+			return
+		}
+		if body.LinkCode != "" {
+			problem(w, 400, "invalid_request")
+			return
+		}
 		var instant []byte
 		var claimStore claimAuthStore
 		if body.SaveCurrentWork {

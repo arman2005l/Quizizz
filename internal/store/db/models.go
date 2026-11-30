@@ -42,6 +42,9 @@ type Participant struct {
 	Status              string
 	MaxScore            pgtype.Int4
 	FinalizedAt         pgtype.Timestamptz
+	UserID              pgtype.Int8
+	AccountLinked       bool
+	SnapshotSaved       bool
 }
 
 type Question struct {
@@ -100,6 +103,20 @@ type Session struct {
 	ReleasedAt        pgtype.Timestamptz
 }
 
+type StudentResult struct {
+	ID                  int64
+	UserID              int64
+	SourceParticipantID int64
+	ExamTitle           string
+	QuizTitle           string
+	ExamDate            pgtype.Timestamptz
+	Score               int64
+	MaxScore            int64
+	Percent             float64
+	Status              string
+	Questions           []byte
+}
+
 type TeacherSession struct {
 	TokenHash []byte
 	UserID    int64
@@ -117,4 +134,5 @@ type User struct {
 	Email        string
 	PasswordHash string
 	CreatedAt    pgtype.Timestamptz
+	Role         string
 }

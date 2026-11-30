@@ -41,6 +41,9 @@ func clientKey(r *http.Request) string {
 
 func studentCookie(code string) string { return "qq_student_" + strings.ToUpper(code) }
 func (api *quizAPI) token(r *http.Request, code string) ([]byte, bool) {
+	return participantToken(r, code)
+}
+func participantToken(r *http.Request, code string) ([]byte, bool) {
 	c, e := r.Cookie(studentCookie(code))
 	if e != nil {
 		return nil, false

@@ -12,7 +12,7 @@ import (
 )
 
 const autoFinalizeParticipant = `-- name: AutoFinalizeParticipant :one
-UPDATE participants SET submitted_at = deadline WHERE id = $1 AND submitted_at IS NULL AND deadline IS NOT NULL AND deadline + $2 * interval '1 second' < $3::timestamptz RETURNING id, session_id, first_name, last_name, student_id, access_key_hash, token_hash, shuffle_seed, started_at, deadline, submitted_at, score, normalized_name, normalized_student_id, status, max_score, finalized_at
+UPDATE participants SET submitted_at = deadline WHERE id = $1 AND submitted_at IS NULL AND deadline IS NOT NULL AND deadline + $2 * interval '1 second' < $3::timestamptz RETURNING id, session_id, first_name, last_name, student_id, access_key_hash, token_hash, shuffle_seed, started_at, deadline, submitted_at, score, normalized_name, normalized_student_id, status, max_score, finalized_at, user_id, account_linked, snapshot_saved
 `
 
 type AutoFinalizeParticipantParams struct {
@@ -42,6 +42,9 @@ func (q *Queries) AutoFinalizeParticipant(ctx context.Context, arg AutoFinalizeP
 		&i.Status,
 		&i.MaxScore,
 		&i.FinalizedAt,
+		&i.UserID,
+		&i.AccountLinked,
+		&i.SnapshotSaved,
 	)
 	return i, err
 }
@@ -347,7 +350,7 @@ const joinParticipant = `-- name: JoinParticipant :one
 INSERT INTO participants (session_id, first_name, last_name, student_id, normalized_name, normalized_student_id, token_hash, shuffle_seed)
 SELECT id, $2, $3, NULLIF($4, ''), $5, NULLIF($6, ''), $7, $8
 FROM sessions WHERE join_code = $1 AND starts_at <= $9::timestamptz AND entry_ends_at > $9::timestamptz
-RETURNING id, session_id, first_name, last_name, student_id, access_key_hash, token_hash, shuffle_seed, started_at, deadline, submitted_at, score, normalized_name, normalized_student_id, status, max_score, finalized_at
+RETURNING id, session_id, first_name, last_name, student_id, access_key_hash, token_hash, shuffle_seed, started_at, deadline, submitted_at, score, normalized_name, normalized_student_id, status, max_score, finalized_at, user_id, account_linked, snapshot_saved
 `
 
 type JoinParticipantParams struct {
@@ -393,6 +396,9 @@ func (q *Queries) JoinParticipant(ctx context.Context, arg JoinParticipantParams
 		&i.Status,
 		&i.MaxScore,
 		&i.FinalizedAt,
+		&i.UserID,
+		&i.AccountLinked,
+		&i.SnapshotSaved,
 	)
 	return i, err
 }
@@ -676,7 +682,7 @@ func (q *Queries) ResolveExam(ctx context.Context, joinCode string) (ResolveExam
 
 const startParticipant = `-- name: StartParticipant :one
 UPDATE participants SET started_at = COALESCE(started_at, $2::timestamptz), deadline = COALESCE(deadline, $2::timestamptz + s.duration_sec * interval '1 second')
-FROM sessions s WHERE participants.id = $1 AND participants.session_id = s.id RETURNING participants.id, participants.session_id, participants.first_name, participants.last_name, participants.student_id, participants.access_key_hash, participants.token_hash, participants.shuffle_seed, participants.started_at, participants.deadline, participants.submitted_at, participants.score, participants.normalized_name, participants.normalized_student_id, participants.status, participants.max_score, participants.finalized_at
+FROM sessions s WHERE participants.id = $1 AND participants.session_id = s.id RETURNING participants.id, participants.session_id, participants.first_name, participants.last_name, participants.student_id, participants.access_key_hash, participants.token_hash, participants.shuffle_seed, participants.started_at, participants.deadline, participants.submitted_at, participants.score, participants.normalized_name, participants.normalized_student_id, participants.status, participants.max_score, participants.finalized_at, participants.user_id, participants.account_linked, participants.snapshot_saved
 `
 
 type StartParticipantParams struct {
@@ -705,12 +711,15 @@ func (q *Queries) StartParticipant(ctx context.Context, arg StartParticipantPara
 		&i.Status,
 		&i.MaxScore,
 		&i.FinalizedAt,
+		&i.UserID,
+		&i.AccountLinked,
+		&i.SnapshotSaved,
 	)
 	return i, err
 }
 
 const studentExam = `-- name: StudentExam :one
-SELECT p.id, p.session_id, p.first_name, p.last_name, p.student_id, p.access_key_hash, p.token_hash, p.shuffle_seed, p.started_at, p.deadline, p.submitted_at, p.score, p.normalized_name, p.normalized_student_id, p.status, p.max_score, p.finalized_at, s.quiz_id, s.quiz_title, s.entry_ends_at, s.duration_sec, s.shuffle_questions, s.shuffle_choices,
+SELECT p.id, p.session_id, p.first_name, p.last_name, p.student_id, p.access_key_hash, p.token_hash, p.shuffle_seed, p.started_at, p.deadline, p.submitted_at, p.score, p.normalized_name, p.normalized_student_id, p.status, p.max_score, p.finalized_at, p.user_id, p.account_linked, p.snapshot_saved, s.quiz_id, s.quiz_title, s.entry_ends_at, s.duration_sec, s.shuffle_questions, s.shuffle_choices,
     s.allow_backtracking, s.require_student_id, s.results_released_at, s.starts_at
 FROM participants p JOIN sessions s ON s.id = p.session_id WHERE p.token_hash = $1 AND s.join_code = $2
 `
@@ -738,6 +747,9 @@ type StudentExamRow struct {
 	Status              string
 	MaxScore            pgtype.Int4
 	FinalizedAt         pgtype.Timestamptz
+	UserID              pgtype.Int8
+	AccountLinked       bool
+	SnapshotSaved       bool
 	QuizID              int64
 	QuizTitle           string
 	EntryEndsAt         pgtype.Timestamptz
@@ -771,6 +783,9 @@ func (q *Queries) StudentExam(ctx context.Context, arg StudentExamParams) (Stude
 		&i.Status,
 		&i.MaxScore,
 		&i.FinalizedAt,
+		&i.UserID,
+		&i.AccountLinked,
+		&i.SnapshotSaved,
 		&i.QuizID,
 		&i.QuizTitle,
 		&i.EntryEndsAt,
@@ -787,7 +802,7 @@ func (q *Queries) StudentExam(ctx context.Context, arg StudentExamParams) (Stude
 
 const submitParticipant = `-- name: SubmitParticipant :one
 UPDATE participants SET submitted_at = COALESCE(submitted_at, COALESCE(deadline, $2::timestamptz))
-WHERE id = $1 RETURNING id, session_id, first_name, last_name, student_id, access_key_hash, token_hash, shuffle_seed, started_at, deadline, submitted_at, score, normalized_name, normalized_student_id, status, max_score, finalized_at
+WHERE id = $1 RETURNING id, session_id, first_name, last_name, student_id, access_key_hash, token_hash, shuffle_seed, started_at, deadline, submitted_at, score, normalized_name, normalized_student_id, status, max_score, finalized_at, user_id, account_linked, snapshot_saved
 `
 
 type SubmitParticipantParams struct {
@@ -816,6 +831,9 @@ func (q *Queries) SubmitParticipant(ctx context.Context, arg SubmitParticipantPa
 		&i.Status,
 		&i.MaxScore,
 		&i.FinalizedAt,
+		&i.UserID,
+		&i.AccountLinked,
+		&i.SnapshotSaved,
 	)
 	return i, err
 }

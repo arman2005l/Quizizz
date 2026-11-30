@@ -59,7 +59,7 @@ func (a *Auth) NewSession(ctx context.Context, id int64, token []byte, expires t
 func (a *Auth) NewSessionClaim(ctx context.Context, id int64, token []byte, expires time.Time, instant []byte) error {
 	return pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
 		if err := a.queries.WithTx(tx).CreateTeacherSession(ctx, db.CreateTeacherSessionParams{
-			UserID: id, TokenHash: tokenHash(token), ExpiresAt: timestamp(expires),
+			ID: id, TokenHash: tokenHash(token), ExpiresAt: timestamp(expires),
 		}); err != nil {
 			return err
 		}
@@ -96,7 +96,8 @@ func (a *Auth) Teacher(ctx context.Context, token []byte) (int64, error) {
 }
 
 func (a *Auth) DeleteSession(ctx context.Context, token []byte) error {
-	return a.queries.DeleteTeacherSession(ctx, tokenHash(token))
+	_, err := a.pool.Exec(ctx, `DELETE FROM teacher_sessions ts USING users u WHERE ts.user_id=u.id AND u.role='teacher' AND ts.token_hash=$1`, tokenHash(token))
+	return err
 }
 
 func (a *Auth) NewTempOwner(ctx context.Context, token []byte, expires time.Time) error {
@@ -112,10 +113,16 @@ func (a *Auth) TempOwner(ctx context.Context, token []byte) (int64, error) {
 }
 
 func (a *Auth) DeleteTempOwner(ctx context.Context, token []byte) error {
+	if err := NewStudentStore(a.pool).sweepLinked(ctx, 0); err != nil {
+		return err
+	}
 	return a.queries.DeleteTempOwner(ctx, tokenHash(token))
 }
 
 func (a *Auth) Cleanup(ctx context.Context) error {
+	if err := NewStudentStore(a.pool).sweepLinked(ctx, 0); err != nil {
+		return err
+	}
 	return pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
 		queries := a.queries.WithTx(tx)
 		if err := queries.DeleteExpiredTeacherSessions(ctx); err != nil {

@@ -6,6 +6,9 @@
 /** @typedef {Quiz & {locked: boolean, questions: Question[]}} QuizDetail */
 /** @typedef {Quiz & {quiz_id: number, join_code: string, starts_at: string, entry_ends_at: string, server_time: string, phase: string, participant_count: number, average_percent: number | null}} Exam */
 /** @typedef {{exists: boolean, joinable: boolean, title?: string}} ResolvedExam */
+/** @typedef {{id:number,prompt:string,options:{id:string,text:string}[],chosen_option_id:string|null,correct_option_id:string,is_correct:boolean,points_earned:number,points_possible:number}} ResultQuestion */
+/** @typedef {{score:number,max_score:number,percent:number,questions?:ResultQuestion[]}} StudentReview */
+/** @typedef {StudentReview & {id:number,exam_title:string,quiz_title:string,exam_date:string,status:string}} SavedResult */
 
 /** @param {string} path @param {string} [method] @param {unknown} [data] */
 export async function api(path, method = 'GET', data) {

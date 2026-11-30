@@ -12,17 +12,18 @@ import (
 )
 
 const createTeacherSession = `-- name: CreateTeacherSession :exec
-INSERT INTO teacher_sessions (user_id, token_hash, expires_at) VALUES ($1, $2, $3)
+INSERT INTO teacher_sessions (user_id, token_hash, expires_at)
+SELECT id, $2, $3 FROM users WHERE id = $1 AND role = 'teacher'
 `
 
 type CreateTeacherSessionParams struct {
-	UserID    int64
+	ID        int64
 	TokenHash []byte
 	ExpiresAt pgtype.Timestamptz
 }
 
 func (q *Queries) CreateTeacherSession(ctx context.Context, arg CreateTeacherSessionParams) error {
-	_, err := q.db.Exec(ctx, createTeacherSession, arg.UserID, arg.TokenHash, arg.ExpiresAt)
+	_, err := q.db.Exec(ctx, createTeacherSession, arg.ID, arg.TokenHash, arg.ExpiresAt)
 	return err
 }
 
@@ -117,7 +118,7 @@ func (q *Queries) RegisterTeacher(ctx context.Context, arg RegisterTeacherParams
 }
 
 const teacherByEmail = `-- name: TeacherByEmail :one
-SELECT id, password_hash FROM users WHERE email = $1
+SELECT id, password_hash FROM users WHERE email = $1 AND role = 'teacher'
 `
 
 type TeacherByEmailRow struct {
@@ -133,7 +134,8 @@ func (q *Queries) TeacherByEmail(ctx context.Context, email string) (TeacherByEm
 }
 
 const teacherForSession = `-- name: TeacherForSession :one
-SELECT user_id FROM teacher_sessions WHERE token_hash = $1 AND expires_at > now()
+SELECT ts.user_id FROM teacher_sessions ts JOIN users u ON u.id=ts.user_id
+WHERE ts.token_hash = $1 AND ts.expires_at > now() AND u.role='teacher'
 `
 
 func (q *Queries) TeacherForSession(ctx context.Context, tokenHash []byte) (int64, error) {
