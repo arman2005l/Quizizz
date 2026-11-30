@@ -26,7 +26,6 @@
   let busy = $state(true);
   let status = $state('');
   let error = $state('');
-  let startDescription = $state('');
   let timersValid = $derived([entry, duration].every(value =>
     value !== undefined && Number.isFinite(value) && Math.round(value * 60) >= 1 && value <= 240));
   let settingsInput = $derived({...settings, entry_window_sec: Math.round((entry ?? 0) * 60),
@@ -153,13 +152,8 @@
   }
 
   function start() {
-    startDescription = settings.description ?? '';
-    status = 'start_edit';
-  }
-
-  function confirmStart() {
     void run(async () => {
-      const row = await api(path + '/start-exam', 'POST', {description: startDescription});
+      const row = await api(path + '/start-exam', 'POST');
       location.assign('/quizzes/' + id + '/exams/' + row.id);
     });
   }
@@ -207,14 +201,6 @@
           <button disabled={!dirty || !validText(settings.title, 160) || !timersValid}>{copy.saveSettings}</button>
         </fieldset>
       </form>
-      {#if status === 'start_edit'}
-        <div class="start-card">
-          <h3>{copy.startDescriptionTitle}</h3>
-          <label>{copy.descriptionLabel}<textarea rows="6" dir="auto" bind:value={startDescription} maxlength="2000"></textarea></label>
-          <p class="hint">{startDescription.length}/2000</p>
-          <div class="row"><button class="primary" disabled={startDescription.length > 2000} onclick={confirmStart}>{copy.confirmStart}</button><button onclick={() => { status = ''; }}>{copy.cancel}</button></div>
-        </div>
-      {/if}
       {#if !quiz.locked}
         <button class="danger spaced" disabled={busy || !!draft} onclick={deleteQuiz}>{copy.deleteQuiz}</button>
       {/if}
