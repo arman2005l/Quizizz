@@ -30,13 +30,18 @@ type Quizzes struct {
 	queries *db.Queries
 	code    func() (string, error)
 	now     func() time.Time
+	Events  *service.EventHub
 }
 
 func NewQuizzes(pool *pgxpool.Pool) *Quizzes {
-	return &Quizzes{pool: pool, queries: db.New(pool), code: service.NewJoinCode, now: time.Now}
+	return &Quizzes{pool: pool, queries: db.New(pool), code: service.NewJoinCode, now: time.Now, Events: service.NewEventHub()}
 }
 
-func (store *Quizzes) Students() *StudentStore { return NewStudentStore(store.pool) }
+func (store *Quizzes) Students() *StudentStore {
+	student := NewStudentStore(store.pool)
+	student.events = store.Events
+	return student
+}
 func (store *Quizzes) ParticipantCount(ctx context.Context, owner QuizOwner, quizID, examID int64) (int64, error) {
 	var n int64
 	err := store.pool.QueryRow(ctx, `SELECT count(*) FROM participants p JOIN sessions s ON s.id=p.session_id JOIN quizzes q ON q.id=s.quiz_id WHERE s.id=$1 AND q.id=$2 AND (q.owner_id=$3 OR q.temp_owner_id=$4)`, examID, quizID, owner.AccountID, owner.InstantID).Scan(&n)
@@ -106,7 +111,8 @@ func (store *Quizzes) ReleaseResults(ctx context.Context, owner QuizOwner, quizI
 		return err
 	}
 	defer rows.Close()
-	student := NewStudentStore(store.pool)
+	store.Events.Publish(examID, service.ExamEvent{Kind: "phase_changed"})
+	student := store.Students()
 	for rows.Next() {
 		var id int64
 		if err = rows.Scan(&id); err != nil {
@@ -465,6 +471,9 @@ func (store *Quizzes) Exam(ctx context.Context, owner QuizOwner, quizID, examID 
 		_ = store.pool.QueryRow(ctx, `SELECT released_at FROM sessions WHERE id=$1`, examID).Scan(&released)
 		if released != nil {
 			result.Phase = service.ResultsReleased
+		}
+		if closeEarly {
+			store.Events.Publish(examID, service.ExamEvent{Kind: "phase_changed"})
 		}
 	}
 	return result, err

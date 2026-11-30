@@ -50,10 +50,11 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	defer pool.Close()
 
 	authStore := store.NewAuth(pool)
-	studentStore := store.NewQuizzes(pool).Students()
+	quizzes := store.NewQuizzes(pool)
+	studentStore := quizzes.Students()
 	auth := httpapi.NewAuth(authStore, log, cfg.CookieSecure, cfg.SessionTTL, cfg.TempOwnerTTL)
 	mux := http.NewServeMux()
-	mux.Handle("/api/", auth.Routes(store.NewQuizzes(pool)))
+	mux.Handle("/api/", auth.Routes(quizzes))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		probeCtx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()

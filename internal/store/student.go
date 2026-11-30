@@ -29,9 +29,16 @@ var (
 )
 
 type StudentStore struct {
-	pool  *pgxpool.Pool
-	now   func() time.Time
-	grace time.Duration
+	pool   *pgxpool.Pool
+	now    func() time.Time
+	grace  time.Duration
+	events service.EventPublisher
+}
+
+func (s *StudentStore) publish(examID, participantID int64, kind string) {
+	if s.events != nil {
+		s.events.Publish(examID, service.ExamEvent{Kind: kind, ParticipantID: participantID})
+	}
 }
 
 func NewStudentStore(pool *pgxpool.Pool) *StudentStore {
@@ -152,6 +159,9 @@ func (s *StudentStore) Join(ctx context.Context, code, first, last, student stri
 		return nil, StudentState{}, err
 	}
 	state, err := s.State(ctx, code, token)
+	if err == nil {
+		s.publish(state.SessionID, state.ID, "participant_joined")
+	}
 	return token, state, err
 }
 
@@ -202,6 +212,9 @@ func (s *StudentStore) Questions(ctx context.Context, state StudentState) ([]Stu
 func (s *StudentStore) Start(ctx context.Context, state StudentState) (StudentState, error) {
 	now := s.now()
 	err := s.pool.QueryRow(ctx, `UPDATE participants SET started_at=COALESCE(started_at,$2),deadline=COALESCE(deadline,$2+s.duration_sec*interval '1 second'),status='in_progress' FROM sessions s WHERE participants.id=$1 AND participants.status IN ('not_started','in_progress') RETURNING participants.started_at,participants.deadline,participants.submitted_at`, state.ID, now).Scan(&state.StartedAt, &state.Deadline, &state.SubmittedAt)
+	if err == nil {
+		s.publish(state.SessionID, state.ID, "participant_started")
+	}
 	return state, err
 }
 func (s *StudentStore) Answer(ctx context.Context, state StudentState, qid int64, option string) error {
@@ -231,6 +244,9 @@ func (s *StudentStore) Answer(ctx context.Context, state StudentState, qid int64
 	if err == nil && result.RowsAffected() == 0 {
 		return ErrAlreadySubmitted
 	}
+	if err == nil {
+		s.publish(state.SessionID, state.ID, "participant_progress")
+	}
 	return err
 }
 func (s *StudentStore) Submit(ctx context.Context, state StudentState) (StudentState, error) {
@@ -240,12 +256,14 @@ func (s *StudentStore) Submit(ctx context.Context, state StudentState) (StudentS
 
 func (s *StudentStore) Finalize(ctx context.Context, participantID int64, force bool) (bool, error) {
 	var finalized bool
+	var changed bool
+	var examID int64
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var status string
 		var started, deadline, submitted *time.Time
 		var entryEnd, released *time.Time
 		var duration int32
-		err := tx.QueryRow(ctx, `SELECT p.status,p.started_at,p.deadline,p.submitted_at,s.entry_ends_at,s.released_at,s.duration_sec FROM participants p JOIN sessions s ON s.id=p.session_id WHERE p.id=$1 FOR UPDATE`, participantID).Scan(&status, &started, &deadline, &submitted, &entryEnd, &released, &duration)
+		err := tx.QueryRow(ctx, `SELECT p.status,p.started_at,p.deadline,p.submitted_at,s.entry_ends_at,s.released_at,s.duration_sec,s.id FROM participants p JOIN sessions s ON s.id=p.session_id WHERE p.id=$1 FOR UPDATE`, participantID).Scan(&status, &started, &deadline, &submitted, &entryEnd, &released, &duration, &examID)
 		if err != nil {
 			return err
 		}
@@ -268,6 +286,7 @@ func (s *StudentStore) Finalize(ctx context.Context, participantID int64, force 
 			}
 		}
 		finalized = true
+		changed = true
 		finalAt := now
 		if !force && deadline != nil {
 			finalAt = *deadline
@@ -321,6 +340,9 @@ func (s *StudentStore) Finalize(ctx context.Context, participantID int64, force 
 		}
 		return nil
 	})
+	if err == nil && changed {
+		s.publish(examID, participantID, "participant_finalized")
+	}
 	return finalized, err
 }
 func (s *StudentStore) Count(ctx context.Context, sessionID int64) (int64, error) {

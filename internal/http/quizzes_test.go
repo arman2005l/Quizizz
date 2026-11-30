@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bufio"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -97,8 +98,9 @@ func TestQuizRoutes(t *testing.T) {
 	ctx := context.Background()
 	pool := testQuizPool(t)
 	authStore := store.NewAuth(pool)
+	quizzes := store.NewQuizzes(pool)
 	handler := NewAuth(authStore, slog.New(slog.NewTextHandler(io.Discard, nil)), false, time.Hour, time.Hour).
-		Routes(store.NewQuizzes(pool))
+		Routes(quizzes)
 
 	expiry := time.Now().Add(time.Hour)
 	makeOwner := func(kind, token string) *http.Cookie {
@@ -197,6 +199,72 @@ func TestQuizRoutes(t *testing.T) {
 	var exam store.Exam
 	call(t, "POST", path+"/start-exam", "", instant, 201, &exam)
 	examPath := fmt.Sprintf("%s/exams/%d", path, exam.ID)
+	t.Run("live events", func(t *testing.T) {
+		streamPath := fmt.Sprintf("/teacher/exams/%d/events", exam.ID)
+		call(t, "GET", streamPath, "", nil, 401, "owner_required")
+		call(t, "GET", streamPath, "", otherInstant, 404, "not_found")
+		call(t, "GET", streamPath, "", teacher, 404, "not_found")
+		server := httptest.NewServer(handler)
+		defer server.Close()
+		streamCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		request, err := http.NewRequestWithContext(streamCtx, "GET", server.URL+"/api"+streamPath, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		request.AddCookie(instant)
+		response, err := server.Client().Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer response.Body.Close()
+		if response.StatusCode != 200 || response.Header.Get("Content-Type") != "text/event-stream" || response.Header.Get("X-Accel-Buffering") != "no" || response.Header.Get("Cache-Control") != "no-cache" {
+			t.Fatalf("bad stream response: %v", response)
+		}
+		reader := bufio.NewReader(response.Body)
+		readEvent := func(kind string, target any) {
+			t.Helper()
+			line, err := reader.ReadString('\n')
+			if err != nil || line != "event: "+kind+"\n" {
+				t.Fatalf("event %q: %q %v", kind, line, err)
+			}
+			line, err = reader.ReadString('\n')
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), target); err != nil {
+				t.Fatal(err)
+			}
+			if line, err = reader.ReadString('\n'); err != nil || line != "\n" {
+				t.Fatalf("event terminator: %q %v", line, err)
+			}
+		}
+		var snapshot store.LiveSnapshot
+		readEvent("snapshot", &snapshot)
+		if snapshot.Exam.ID != exam.ID || snapshot.Counts["total"] != 0 {
+			t.Fatalf("bad snapshot: %+v", snapshot)
+		}
+		_, participant, err := quizzes.Students().Join(ctx, exam.JoinCode, "Live", "Student", "live-id")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var joined store.LiveParticipant
+		readEvent("participant_joined", &joined)
+		if joined.ID != participant.ID || joined.Status != "not_started" || joined.AnsweredCount != 0 {
+			t.Fatalf("bad join: %+v", joined)
+		}
+		cancel()
+		response.Body.Close()
+		for deadline := time.Now().Add(time.Second); quizzes.Events.SubscriberCount(exam.ID) != 0; {
+			if time.Now().After(deadline) {
+				t.Fatal("subscriber leaked after disconnect")
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		if _, err := pool.Exec(ctx, `DELETE FROM participants WHERE id=$1`, participant.ID); err != nil {
+			t.Fatal(err)
+		}
+	})
 	t.Run("scope every route", func(t *testing.T) {
 		for _, route := range []struct{ method, path, body string }{
 			{"GET", path, ""}, {"PUT", path, instantInput}, {"DELETE", path, ""}, {"POST", path + "/duplicate", ""},

@@ -153,9 +153,18 @@ Configure Caddy with your domain, then reload it:
 
 ```caddyfile
 quiz.example.com {
-    reverse_proxy 127.0.0.1:8080
+    reverse_proxy 127.0.0.1:8080 {
+        flush_interval -1
+    }
 }
 ```
+
+The projector receives live updates through the owner-authenticated SSE endpoint
+`GET /api/teacher/exams/{id}/events`. Each connection starts with a snapshot;
+subsequent messages describe participant and exam changes. EventSource reconnects
+automatically and the projector polls the snapshot endpoint while disconnected.
+Keep proxy buffering disabled (`flush_interval -1`) so events and heartbeats
+reach browsers immediately. The hub is in memory and requires a single server instance.
 
 Check `/healthz` through Caddy. For a periodic database backup, run the
 following from a scheduled job with `DATABASE_URL` set and a private, writable

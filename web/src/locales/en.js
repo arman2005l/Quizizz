@@ -40,6 +40,7 @@ export default {
   timeToJoin: "Time left to join",
   entryClosed: "Entry closed",
   joined: "Joined",
+  joinedNames: "Joined students",
   confirmClose: "Close entry now? No new students will be able to join.",
   closeEntry: "Close entry early",
   releaseResults: "Release results now", confirmRelease: "Release results now? All ongoing attempts will end immediately.",
