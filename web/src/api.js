@@ -1,9 +1,10 @@
 /** @typedef {{ title: string, description?: string, entry_window_sec: number, duration_sec: number, shuffle_questions: boolean, shuffle_choices: boolean, allow_back: boolean, require_student_id: boolean }} Settings */
-/** @typedef {Settings & {id: number}} Quiz */
+/** @typedef {Settings & {id: number, class_id: number | null}} Quiz */
+/** @typedef {{id: number, name: string, description: string, created_at: string}} Class */
 /** @typedef {{kind: 'single_choice' | 'true_false', prompt: string, options: string[], correct_index: number | null, points: number | undefined}} QuestionInput */
 /** @typedef {QuestionInput & {id: number, position: number}} Question */
 /** @typedef {Quiz & {locked: boolean, questions: Question[]}} QuizDetail */
-/** @typedef {Quiz & {quiz_id: number, join_code: string, starts_at: string, entry_ends_at: string, server_time: string, phase: string}} Exam */
+/** @typedef {Quiz & {quiz_id: number, join_code: string, starts_at: string, entry_ends_at: string, server_time: string, phase: string, participant_count: number, average_percent: number | null}} Exam */
 /** @typedef {{exists: boolean, joinable: boolean, title?: string}} ResolvedExam */
 
 /** @param {string} path @param {string} [method] @param {unknown} [data] */

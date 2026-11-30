@@ -208,7 +208,9 @@
         <h2 class="spaced">{copy.examHistory}</h2>
         <ul class="tile-list">
           {#each exams as exam (exam.id)}
-            <li><a href={path + '/exams/' + exam.id}><bdi dir="ltr">{exam.join_code}</bdi> · {formatDate(exam.starts_at, $language)}</a></li>
+            <li><a href={path + '/exams/' + exam.id}><bdi dir="ltr">{exam.join_code}</bdi> · {formatDate(exam.starts_at, $language)}</a>
+              <span>{copy.phases[/** @type {keyof typeof copy.phases} */ (exam.phase)]} · {copy.totalParticipants}: {formatNumber(exam.participant_count, $language)} · {copy.averagePercent}: {exam.average_percent === null ? '—' : formatNumber(Math.round(exam.average_percent), $language) + '%'}</span>
+            </li>
           {/each}
         </ul>
       {/if}

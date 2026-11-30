@@ -1,4 +1,10 @@
 export default {
+  classes: 'کلاس‌ها', allClasses: 'همهٔ آزمون‌ها', unassigned: 'بدون کلاس',
+  createClass: 'ایجاد کلاس', renameClass: 'تغییر نام کلاس', deleteClass: 'حذف کلاس',
+  className: 'نام کلاس', classDescription: 'توضیحات (اختیاری)', moveToClass: 'انتقال به کلاس',
+  confirmDeleteClass: 'این کلاس حذف شود؟ آزمون‌های آن بدون کلاس خواهند شد.',
+  keepQuizzes: 'برای نگهداری آزمون‌هایتان حساب بسازید', saveCurrentWork: 'ذخیرهٔ کار فعلی من',
+  averagePercent: 'میانگین نمره', saveClass: 'ذخیرهٔ کلاس',
   brand: 'آزمون سریع',
   language: 'زبان',
   languageName: 'فارسی',
@@ -101,6 +107,9 @@ export default {
   confirmQuestionDelete: "این سؤال حذف شود؟",
   confirmQuizDelete: "این آزمون و سؤال‌های آن حذف شوند؟",
   errors: {
+    account_required: 'برای استفاده از کلاس‌ها وارد حساب خود شوید یا حساب بسازید.',
+    confirmation_required: 'حذف کلاس را تأیید کنید.',
+    workspace_unavailable: 'این فضای کار موقت دیگر قابل ذخیره نیست.',
     participant_removed: 'تلاش شما حذف شده است. لطفاً دوباره وارد آزمون شوید.', participant_finalized: 'این تلاش قبلاً نهایی شده است.', results_released: 'پس از انتشار نتایج امکان آزادسازی شرکت‌کننده وجود ندارد.',
     owner_required: "برای ادامه وارد حساب شوید یا یک فضای کار موقت بسازید.",
     invalid_quiz: "عنوان و زمان‌های معتبر وارد کنید.",

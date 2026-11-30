@@ -30,6 +30,11 @@ type AuthStore interface {
 	DeleteTempOwner(context.Context, []byte) error
 }
 
+type claimAuthStore interface {
+	RegisterClaim(context.Context, string, string, []byte, time.Time, []byte) error
+	NewSessionClaim(context.Context, int64, []byte, time.Time, []byte) error
+}
+
 type Auth struct {
 	store               AuthStore
 	log                 *slog.Logger
@@ -149,8 +154,9 @@ func (a *Auth) Routes(quizzes ...*store.Quizzes) http.Handler {
 func (a *Auth) credentials(register bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
-			Email    string `json:"email"`
-			Password string `json:"password"`
+			Email           string `json:"email"`
+			Password        string `json:"password"`
+			SaveCurrentWork bool   `json:"save_current_work"`
 		}
 		contentType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 		if contentType != "application/json" {
@@ -183,19 +189,44 @@ func (a *Auth) credentials(register bool) http.HandlerFunc {
 			return
 		}
 		expiry := time.Now().Add(a.sessionTTL)
+		var instant []byte
+		var claimStore claimAuthStore
+		if body.SaveCurrentWork {
+			instant = a.token(r, instantCookie)
+			if instant == nil {
+				problem(w, http.StatusConflict, "workspace_unavailable")
+				return
+			}
+			var ok bool
+			claimStore, ok = a.store.(claimAuthStore)
+			if !ok {
+				a.internalError(w, r, errors.New("claim unavailable"))
+				return
+			}
+		}
 		if register {
 			hash, err := auth.HashPassword(body.Password)
 			if err != nil {
 				a.internalError(w, r, err)
 				return
 			}
-			if err := a.store.Register(r.Context(), email, hash, token, expiry); err != nil {
+			if claimStore != nil {
+				err = claimStore.RegisterClaim(r.Context(), email, hash, token, expiry, instant)
+			} else {
+				err = a.store.Register(r.Context(), email, hash, token, expiry)
+			}
+			if err != nil {
 				if errors.Is(err, store.ErrConflict) {
 					problem(w, http.StatusConflict, "email_in_use")
+				} else if errors.Is(err, store.ErrNotFound) {
+					problem(w, http.StatusConflict, "workspace_unavailable")
 				} else {
 					a.internalError(w, r, err)
 				}
 				return
+			}
+			if instant != nil {
+				a.setCookie(w, instantCookie, nil, time.Time{})
 			}
 			a.setCookie(w, teacherCookie, token, expiry)
 			writeJSON(w, http.StatusCreated, Owner{Kind: Teacher})
@@ -215,9 +246,21 @@ func (a *Auth) credentials(register bool) http.HandlerFunc {
 			problem(w, http.StatusUnauthorized, "invalid_credentials")
 			return
 		}
-		if err := a.store.NewSession(r.Context(), id, token, expiry); err != nil {
-			a.internalError(w, r, err)
+		if claimStore != nil {
+			err = claimStore.NewSessionClaim(r.Context(), id, token, expiry, instant)
+		} else {
+			err = a.store.NewSession(r.Context(), id, token, expiry)
+		}
+		if err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				problem(w, http.StatusConflict, "workspace_unavailable")
+			} else {
+				a.internalError(w, r, err)
+			}
 			return
+		}
+		if instant != nil {
+			a.setCookie(w, instantCookie, nil, time.Time{})
 		}
 		a.setCookie(w, teacherCookie, token, expiry)
 		writeJSON(w, http.StatusOK, Owner{Kind: Teacher})

@@ -117,6 +117,26 @@ Run the full database integration suite with
 permission to create a temporary test schema; the suite drops that
 schema when it finishes.
 
+### Classes, history and saving instant work
+
+Account teachers can create, rename and delete classes on the dashboard.
+Use the class filter to view all quizzes, one class or unassigned quizzes.
+Moving a quiz changes only its class; deleting a class leaves its quizzes
+unassigned. Open a quiz to find its exam history, participant counts and
+average percentage (shown when scores are available).
+
+In instant mode, choose **Save my current work**, then register or sign in
+with the checkbox selected. All current quizzes and their exam history
+are added to the account, including any existing account data. The
+temporary workspace token is retired and the saved work no longer expires.
+
+The class API uses `GET/POST /api/classes`, `PUT /api/classes/{id}`,
+`DELETE /api/classes/{id}?confirm=true`, and
+`PUT /api/quizzes/{id}/class` with a nullable `class_id`.
+Filter quizzes with `?class=all`, `?class=unassigned` or a class ID.
+Login and registration accept `save_current_work: true` to claim the
+workspace identified by the browser's instant cookie.
+
 | Environment variable | Default |
 | --- | --- |
 | `DATABASE_URL` | Required |

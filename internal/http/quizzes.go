@@ -38,6 +38,11 @@ func (api *quizAPI) register(mux *http.ServeMux) {
 	const questions = quiz + "/questions"
 	const exams = quiz + "/exams"
 	for pattern, handler := range map[string]quizHandler{
+		"GET /api/classes":           api.classes,
+		"POST /api/classes":          api.classes,
+		"PUT /api/classes/{item}":    api.classes,
+		"DELETE /api/classes/{item}": api.classes,
+		"PUT " + quiz + "/class":     api.moveQuiz,
 		"POST /api/teacher/exams/{item}/participants/{participant}/remove": api.removeParticipant,
 		"DELETE /api/teacher/exams/{item}":                                 api.deleteExam,
 		"GET /api/teacher/exams/{item}/analytics":                          api.analytics,
@@ -148,7 +153,44 @@ func (api *quizAPI) respond(w http.ResponseWriter, r *http.Request, status int, 
 }
 
 func (api *quizAPI) listQuizzes(w http.ResponseWriter, r *http.Request, owner store.QuizOwner, _, _ int64) {
+	filter := r.URL.Query().Get("class")
+	if filter != "" && !accountRequired(w, owner) {
+		return
+	}
 	data, err := api.store.List(r.Context(), owner)
+	if err == nil && filter != "" && filter != "all" {
+		var id int64
+		if filter != "unassigned" {
+			var parseErr error
+			id, parseErr = strconv.ParseInt(filter, 10, 64)
+			if parseErr != nil || id <= 0 {
+				problem(w, http.StatusBadRequest, "invalid_request")
+				return
+			}
+			classes, classErr := api.store.Classes(r.Context(), owner.AccountID.Int64)
+			if classErr != nil {
+				api.respond(w, r, http.StatusOK, nil, classErr)
+				return
+			}
+			found := false
+			for _, class := range classes {
+				if class.ID == id {
+					found = true
+				}
+			}
+			if !found {
+				problem(w, http.StatusNotFound, "not_found")
+				return
+			}
+		}
+		filtered := make([]store.Quiz, 0)
+		for _, quiz := range data {
+			if (filter == "unassigned" && quiz.ClassID == nil) || (quiz.ClassID != nil && *quiz.ClassID == id) {
+				filtered = append(filtered, quiz)
+			}
+		}
+		data = filtered
+	}
 	api.respond(w, r, http.StatusOK, data, err)
 }
 

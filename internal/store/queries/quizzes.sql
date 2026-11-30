@@ -102,8 +102,8 @@ UPDATE participants SET started_at = COALESCE(started_at, $2::timestamptz), dead
 FROM sessions s WHERE participants.id = $1 AND participants.session_id = s.id RETURNING participants.*;
 
 -- name: QuestionsForParticipant :many
-SELECT q.* FROM questions q JOIN participants p ON p.session_id = (SELECT session_id FROM participants WHERE id = $1)
-WHERE q.quiz_id = (SELECT quiz_id FROM sessions WHERE id = p.session_id) ORDER BY q.position;
+SELECT q.* FROM questions q JOIN participants p ON p.session_id = (SELECT session_id FROM participants WHERE participants.id = $1)
+WHERE q.quiz_id = (SELECT quiz_id FROM sessions WHERE sessions.id = p.session_id) ORDER BY q.position;
 
 -- name: UpsertAnswer :exec
 INSERT INTO answers (participant_id, question_id, response, is_correct, answered_at) VALUES ($1, $2, $3, false, $4)

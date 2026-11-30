@@ -1,4 +1,10 @@
 export default {
+  classes: 'Classes', allClasses: 'All quizzes', unassigned: 'Unassigned',
+  createClass: 'Create class', renameClass: 'Rename class', deleteClass: 'Delete class',
+  className: 'Class name', classDescription: 'Description (optional)', moveToClass: 'Move to class',
+  confirmDeleteClass: 'Delete this class? Its quizzes will become unassigned.',
+  keepQuizzes: 'Create an account to keep your quizzes', saveCurrentWork: 'Save my current work',
+  averagePercent: 'Average score', saveClass: 'Save class',
   brand: 'Quick Quiz',
   language: 'Language',
   languageName: 'English',
@@ -101,6 +107,9 @@ export default {
   confirmQuestionDelete: "Delete this question?",
   confirmQuizDelete: "Delete this quiz and its questions?",
   errors: {
+    account_required: 'Create or sign in to an account to use classes.',
+    confirmation_required: 'Confirm that you want to delete this class.',
+    workspace_unavailable: 'This temporary workspace is no longer available to save.',
     participant_removed: 'Your attempt was removed. Please rejoin the exam.', participant_finalized: 'This attempt has already been finalized.', results_released: 'Participants cannot be freed after results are released.',
     owner_required: "Start a workspace or sign in to continue.",
     invalid_quiz: "Enter a title and valid times.",

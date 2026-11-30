@@ -11,9 +11,44 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const autoFinalizeParticipant = `-- name: AutoFinalizeParticipant :one
+UPDATE participants SET submitted_at = deadline WHERE id = $1 AND submitted_at IS NULL AND deadline IS NOT NULL AND deadline + $2 * interval '1 second' < $3::timestamptz RETURNING id, session_id, first_name, last_name, student_id, access_key_hash, token_hash, shuffle_seed, started_at, deadline, submitted_at, score, normalized_name, normalized_student_id, status, max_score, finalized_at
+`
+
+type AutoFinalizeParticipantParams struct {
+	ID      int64
+	Column2 interface{}
+	Column3 pgtype.Timestamptz
+}
+
+func (q *Queries) AutoFinalizeParticipant(ctx context.Context, arg AutoFinalizeParticipantParams) (Participant, error) {
+	row := q.db.QueryRow(ctx, autoFinalizeParticipant, arg.ID, arg.Column2, arg.Column3)
+	var i Participant
+	err := row.Scan(
+		&i.ID,
+		&i.SessionID,
+		&i.FirstName,
+		&i.LastName,
+		&i.StudentID,
+		&i.AccessKeyHash,
+		&i.TokenHash,
+		&i.ShuffleSeed,
+		&i.StartedAt,
+		&i.Deadline,
+		&i.SubmittedAt,
+		&i.Score,
+		&i.NormalizedName,
+		&i.NormalizedStudentID,
+		&i.Status,
+		&i.MaxScore,
+		&i.FinalizedAt,
+	)
+	return i, err
+}
+
 const closeExam = `-- name: CloseExam :one
 UPDATE sessions SET entry_ends_at = least(entry_ends_at, greatest(starts_at, $3::timestamptz)),
-    status = 'closed' WHERE quiz_id = $1 AND id = $2 RETURNING id, quiz_id, join_code, entry_window_sec, duration_sec, starts_at, status, created_at, quiz_title, entry_ends_at, shuffle_questions, shuffle_choices, allow_backtracking, require_student_id, require_access_key, expires_at, results_released_at
+    status = 'closed' WHERE quiz_id = $1 AND id = $2 RETURNING id, quiz_id, join_code, entry_window_sec, duration_sec, starts_at, status, created_at, quiz_title, entry_ends_at, shuffle_questions, shuffle_choices, allow_backtracking, require_student_id, require_access_key, expires_at, results_released_at, description, released_at
 `
 
 type CloseExamParams struct {
@@ -43,8 +78,21 @@ func (q *Queries) CloseExam(ctx context.Context, arg CloseExamParams) (Session, 
 		&i.RequireAccessKey,
 		&i.ExpiresAt,
 		&i.ResultsReleasedAt,
+		&i.Description,
+		&i.ReleasedAt,
 	)
 	return i, err
+}
+
+const countParticipants = `-- name: CountParticipants :one
+SELECT count(*)::bigint FROM participants WHERE session_id = $1
+`
+
+func (q *Queries) CountParticipants(ctx context.Context, sessionID int64) (int64, error) {
+	row := q.db.QueryRow(ctx, countParticipants, sessionID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const createExam = `-- name: CreateExam :one
@@ -54,7 +102,7 @@ SELECT id, $1, title, entry_window_sec, duration_sec, $2::timestamptz,
     $2::timestamptz + entry_window_sec * interval '1 second',
     shuffle_questions, shuffle_choices, allow_backtracking, require_student_id, require_access_key, expires_at, 'open'
 FROM quizzes AS source WHERE source.id = $3
-ON CONFLICT (join_code) DO NOTHING RETURNING sessions.id, sessions.quiz_id, sessions.join_code, sessions.entry_window_sec, sessions.duration_sec, sessions.starts_at, sessions.status, sessions.created_at, sessions.quiz_title, sessions.entry_ends_at, sessions.shuffle_questions, sessions.shuffle_choices, sessions.allow_backtracking, sessions.require_student_id, sessions.require_access_key, sessions.expires_at, sessions.results_released_at
+ON CONFLICT (join_code) DO NOTHING RETURNING sessions.id, sessions.quiz_id, sessions.join_code, sessions.entry_window_sec, sessions.duration_sec, sessions.starts_at, sessions.status, sessions.created_at, sessions.quiz_title, sessions.entry_ends_at, sessions.shuffle_questions, sessions.shuffle_choices, sessions.allow_backtracking, sessions.require_student_id, sessions.require_access_key, sessions.expires_at, sessions.results_released_at, sessions.description, sessions.released_at
 `
 
 type CreateExamParams struct {
@@ -84,6 +132,8 @@ func (q *Queries) CreateExam(ctx context.Context, arg CreateExamParams) (Session
 		&i.RequireAccessKey,
 		&i.ExpiresAt,
 		&i.ResultsReleasedAt,
+		&i.Description,
+		&i.ReleasedAt,
 	)
 	return i, err
 }
@@ -136,7 +186,7 @@ SELECT $1::bigint, $2::bigint, t.expires_at, $3,
 FROM (SELECT 1) AS seed LEFT JOIN temp_owners AS t
     ON t.id = $2 AND t.expires_at > now()
 WHERE $2::bigint IS NULL OR t.id IS NOT NULL
-RETURNING quizzes.id, quizzes.owner_id, quizzes.temp_owner_id, quizzes.class_id, quizzes.title, quizzes.entry_window_sec, quizzes.duration_sec, quizzes.shuffle_questions, quizzes.shuffle_choices, quizzes.allow_backtracking, quizzes.require_student_id, quizzes.require_access_key, quizzes.expires_at, quizzes.created_at
+RETURNING quizzes.id, quizzes.owner_id, quizzes.temp_owner_id, quizzes.class_id, quizzes.title, quizzes.entry_window_sec, quizzes.duration_sec, quizzes.shuffle_questions, quizzes.shuffle_choices, quizzes.allow_backtracking, quizzes.require_student_id, quizzes.require_access_key, quizzes.expires_at, quizzes.created_at, quizzes.description
 `
 
 type CreateQuizParams struct {
@@ -179,6 +229,7 @@ func (q *Queries) CreateQuiz(ctx context.Context, arg CreateQuizParams) (Quiz, e
 		&i.RequireAccessKey,
 		&i.ExpiresAt,
 		&i.CreatedAt,
+		&i.Description,
 	)
 	return i, err
 }
@@ -230,7 +281,7 @@ INSERT INTO quizzes (owner_id, temp_owner_id, expires_at, title, entry_window_se
     shuffle_questions, shuffle_choices, allow_backtracking, require_student_id, require_access_key)
 SELECT owner_id, temp_owner_id, expires_at, title, entry_window_sec, duration_sec,
     shuffle_questions, shuffle_choices, allow_backtracking, require_student_id, require_access_key
-FROM quizzes AS source WHERE source.id = $1 RETURNING quizzes.id, quizzes.owner_id, quizzes.temp_owner_id, quizzes.class_id, quizzes.title, quizzes.entry_window_sec, quizzes.duration_sec, quizzes.shuffle_questions, quizzes.shuffle_choices, quizzes.allow_backtracking, quizzes.require_student_id, quizzes.require_access_key, quizzes.expires_at, quizzes.created_at
+FROM quizzes AS source WHERE source.id = $1 RETURNING quizzes.id, quizzes.owner_id, quizzes.temp_owner_id, quizzes.class_id, quizzes.title, quizzes.entry_window_sec, quizzes.duration_sec, quizzes.shuffle_questions, quizzes.shuffle_choices, quizzes.allow_backtracking, quizzes.require_student_id, quizzes.require_access_key, quizzes.expires_at, quizzes.created_at, quizzes.description
 `
 
 func (q *Queries) DuplicateQuiz(ctx context.Context, id int64) (Quiz, error) {
@@ -251,12 +302,13 @@ func (q *Queries) DuplicateQuiz(ctx context.Context, id int64) (Quiz, error) {
 		&i.RequireAccessKey,
 		&i.ExpiresAt,
 		&i.CreatedAt,
+		&i.Description,
 	)
 	return i, err
 }
 
 const getExam = `-- name: GetExam :one
-SELECT id, quiz_id, join_code, entry_window_sec, duration_sec, starts_at, status, created_at, quiz_title, entry_ends_at, shuffle_questions, shuffle_choices, allow_backtracking, require_student_id, require_access_key, expires_at, results_released_at FROM sessions WHERE quiz_id = $1 AND id = $2
+SELECT id, quiz_id, join_code, entry_window_sec, duration_sec, starts_at, status, created_at, quiz_title, entry_ends_at, shuffle_questions, shuffle_choices, allow_backtracking, require_student_id, require_access_key, expires_at, results_released_at, description, released_at FROM sessions WHERE quiz_id = $1 AND id = $2
 `
 
 type GetExamParams struct {
@@ -285,12 +337,68 @@ func (q *Queries) GetExam(ctx context.Context, arg GetExamParams) (Session, erro
 		&i.RequireAccessKey,
 		&i.ExpiresAt,
 		&i.ResultsReleasedAt,
+		&i.Description,
+		&i.ReleasedAt,
+	)
+	return i, err
+}
+
+const joinParticipant = `-- name: JoinParticipant :one
+INSERT INTO participants (session_id, first_name, last_name, student_id, normalized_name, normalized_student_id, token_hash, shuffle_seed)
+SELECT id, $2, $3, NULLIF($4, ''), $5, NULLIF($6, ''), $7, $8
+FROM sessions WHERE join_code = $1 AND starts_at <= $9::timestamptz AND entry_ends_at > $9::timestamptz
+RETURNING id, session_id, first_name, last_name, student_id, access_key_hash, token_hash, shuffle_seed, started_at, deadline, submitted_at, score, normalized_name, normalized_student_id, status, max_score, finalized_at
+`
+
+type JoinParticipantParams struct {
+	JoinCode       string
+	FirstName      string
+	LastName       string
+	Column4        interface{}
+	NormalizedName string
+	Column6        interface{}
+	TokenHash      []byte
+	ShuffleSeed    int64
+	Column9        pgtype.Timestamptz
+}
+
+func (q *Queries) JoinParticipant(ctx context.Context, arg JoinParticipantParams) (Participant, error) {
+	row := q.db.QueryRow(ctx, joinParticipant,
+		arg.JoinCode,
+		arg.FirstName,
+		arg.LastName,
+		arg.Column4,
+		arg.NormalizedName,
+		arg.Column6,
+		arg.TokenHash,
+		arg.ShuffleSeed,
+		arg.Column9,
+	)
+	var i Participant
+	err := row.Scan(
+		&i.ID,
+		&i.SessionID,
+		&i.FirstName,
+		&i.LastName,
+		&i.StudentID,
+		&i.AccessKeyHash,
+		&i.TokenHash,
+		&i.ShuffleSeed,
+		&i.StartedAt,
+		&i.Deadline,
+		&i.SubmittedAt,
+		&i.Score,
+		&i.NormalizedName,
+		&i.NormalizedStudentID,
+		&i.Status,
+		&i.MaxScore,
+		&i.FinalizedAt,
 	)
 	return i, err
 }
 
 const listExams = `-- name: ListExams :many
-SELECT id, quiz_id, join_code, entry_window_sec, duration_sec, starts_at, status, created_at, quiz_title, entry_ends_at, shuffle_questions, shuffle_choices, allow_backtracking, require_student_id, require_access_key, expires_at, results_released_at FROM sessions WHERE quiz_id = $1 ORDER BY starts_at DESC, id DESC
+SELECT id, quiz_id, join_code, entry_window_sec, duration_sec, starts_at, status, created_at, quiz_title, entry_ends_at, shuffle_questions, shuffle_choices, allow_backtracking, require_student_id, require_access_key, expires_at, results_released_at, description, released_at FROM sessions WHERE quiz_id = $1 ORDER BY starts_at DESC, id DESC
 `
 
 func (q *Queries) ListExams(ctx context.Context, quizID int64) ([]Session, error) {
@@ -320,6 +428,8 @@ func (q *Queries) ListExams(ctx context.Context, quizID int64) ([]Session, error
 			&i.RequireAccessKey,
 			&i.ExpiresAt,
 			&i.ResultsReleasedAt,
+			&i.Description,
+			&i.ReleasedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -332,7 +442,7 @@ func (q *Queries) ListExams(ctx context.Context, quizID int64) ([]Session, error
 }
 
 const listOwnedQuizzes = `-- name: ListOwnedQuizzes :many
-SELECT id, owner_id, temp_owner_id, class_id, title, entry_window_sec, duration_sec, shuffle_questions, shuffle_choices, allow_backtracking, require_student_id, require_access_key, expires_at, created_at FROM quizzes WHERE (owner_id = $1 OR temp_owner_id = $2)
+SELECT id, owner_id, temp_owner_id, class_id, title, entry_window_sec, duration_sec, shuffle_questions, shuffle_choices, allow_backtracking, require_student_id, require_access_key, expires_at, created_at, description FROM quizzes WHERE (owner_id = $1 OR temp_owner_id = $2)
     AND (expires_at IS NULL OR expires_at > now()) ORDER BY id DESC
 `
 
@@ -365,6 +475,7 @@ func (q *Queries) ListOwnedQuizzes(ctx context.Context, arg ListOwnedQuizzesPara
 			&i.RequireAccessKey,
 			&i.ExpiresAt,
 			&i.CreatedAt,
+			&i.Description,
 		); err != nil {
 			return nil, err
 		}
@@ -410,7 +521,7 @@ func (q *Queries) ListQuestions(ctx context.Context, quizID int64) ([]Question, 
 }
 
 const lockOwnedQuiz = `-- name: LockOwnedQuiz :one
-SELECT id, owner_id, temp_owner_id, class_id, title, entry_window_sec, duration_sec, shuffle_questions, shuffle_choices, allow_backtracking, require_student_id, require_access_key, expires_at, created_at FROM quizzes WHERE id = $1
+SELECT id, owner_id, temp_owner_id, class_id, title, entry_window_sec, duration_sec, shuffle_questions, shuffle_choices, allow_backtracking, require_student_id, require_access_key, expires_at, created_at, description FROM quizzes WHERE id = $1
     AND (owner_id = $2 OR temp_owner_id = $3)
     AND (expires_at IS NULL OR expires_at > now()) FOR UPDATE
 `
@@ -439,8 +550,43 @@ func (q *Queries) LockOwnedQuiz(ctx context.Context, arg LockOwnedQuizParams) (Q
 		&i.RequireAccessKey,
 		&i.ExpiresAt,
 		&i.CreatedAt,
+		&i.Description,
 	)
 	return i, err
+}
+
+const questionsForParticipant = `-- name: QuestionsForParticipant :many
+SELECT q.id, q.quiz_id, q.position, q.kind, q.prompt, q.options, q.correct, q.points FROM questions q JOIN participants p ON p.session_id = (SELECT session_id FROM participants WHERE participants.id = $1)
+WHERE q.quiz_id = (SELECT quiz_id FROM sessions WHERE sessions.id = p.session_id) ORDER BY q.position
+`
+
+func (q *Queries) QuestionsForParticipant(ctx context.Context, id int64) ([]Question, error) {
+	rows, err := q.db.Query(ctx, questionsForParticipant, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Question
+	for rows.Next() {
+		var i Question
+		if err := rows.Scan(
+			&i.ID,
+			&i.QuizID,
+			&i.Position,
+			&i.Kind,
+			&i.Prompt,
+			&i.Options,
+			&i.Correct,
+			&i.Points,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const quizHasExams = `-- name: QuizHasExams :one
@@ -455,7 +601,7 @@ func (q *Queries) QuizHasExams(ctx context.Context, quizID int64) (bool, error) 
 }
 
 const readOwnedQuiz = `-- name: ReadOwnedQuiz :one
-SELECT id, owner_id, temp_owner_id, class_id, title, entry_window_sec, duration_sec, shuffle_questions, shuffle_choices, allow_backtracking, require_student_id, require_access_key, expires_at, created_at FROM quizzes WHERE id = $1
+SELECT id, owner_id, temp_owner_id, class_id, title, entry_window_sec, duration_sec, shuffle_questions, shuffle_choices, allow_backtracking, require_student_id, require_access_key, expires_at, created_at, description FROM quizzes WHERE id = $1
     AND (owner_id = $2 OR temp_owner_id = $3)
     AND (expires_at IS NULL OR expires_at > now()) FOR SHARE
 `
@@ -484,6 +630,7 @@ func (q *Queries) ReadOwnedQuiz(ctx context.Context, arg ReadOwnedQuizParams) (Q
 		&i.RequireAccessKey,
 		&i.ExpiresAt,
 		&i.CreatedAt,
+		&i.Description,
 	)
 	return i, err
 }
@@ -523,6 +670,152 @@ func (q *Queries) ResolveExam(ctx context.Context, joinCode string) (ResolveExam
 		&i.StartsAt,
 		&i.EntryEndsAt,
 		&i.ExpiresAt,
+	)
+	return i, err
+}
+
+const startParticipant = `-- name: StartParticipant :one
+UPDATE participants SET started_at = COALESCE(started_at, $2::timestamptz), deadline = COALESCE(deadline, $2::timestamptz + s.duration_sec * interval '1 second')
+FROM sessions s WHERE participants.id = $1 AND participants.session_id = s.id RETURNING participants.id, participants.session_id, participants.first_name, participants.last_name, participants.student_id, participants.access_key_hash, participants.token_hash, participants.shuffle_seed, participants.started_at, participants.deadline, participants.submitted_at, participants.score, participants.normalized_name, participants.normalized_student_id, participants.status, participants.max_score, participants.finalized_at
+`
+
+type StartParticipantParams struct {
+	ID      int64
+	Column2 pgtype.Timestamptz
+}
+
+func (q *Queries) StartParticipant(ctx context.Context, arg StartParticipantParams) (Participant, error) {
+	row := q.db.QueryRow(ctx, startParticipant, arg.ID, arg.Column2)
+	var i Participant
+	err := row.Scan(
+		&i.ID,
+		&i.SessionID,
+		&i.FirstName,
+		&i.LastName,
+		&i.StudentID,
+		&i.AccessKeyHash,
+		&i.TokenHash,
+		&i.ShuffleSeed,
+		&i.StartedAt,
+		&i.Deadline,
+		&i.SubmittedAt,
+		&i.Score,
+		&i.NormalizedName,
+		&i.NormalizedStudentID,
+		&i.Status,
+		&i.MaxScore,
+		&i.FinalizedAt,
+	)
+	return i, err
+}
+
+const studentExam = `-- name: StudentExam :one
+SELECT p.id, p.session_id, p.first_name, p.last_name, p.student_id, p.access_key_hash, p.token_hash, p.shuffle_seed, p.started_at, p.deadline, p.submitted_at, p.score, p.normalized_name, p.normalized_student_id, p.status, p.max_score, p.finalized_at, s.quiz_id, s.quiz_title, s.entry_ends_at, s.duration_sec, s.shuffle_questions, s.shuffle_choices,
+    s.allow_backtracking, s.require_student_id, s.results_released_at, s.starts_at
+FROM participants p JOIN sessions s ON s.id = p.session_id WHERE p.token_hash = $1 AND s.join_code = $2
+`
+
+type StudentExamParams struct {
+	TokenHash []byte
+	JoinCode  string
+}
+
+type StudentExamRow struct {
+	ID                  int64
+	SessionID           int64
+	FirstName           string
+	LastName            string
+	StudentID           pgtype.Text
+	AccessKeyHash       []byte
+	TokenHash           []byte
+	ShuffleSeed         int64
+	StartedAt           pgtype.Timestamptz
+	Deadline            pgtype.Timestamptz
+	SubmittedAt         pgtype.Timestamptz
+	Score               pgtype.Int8
+	NormalizedName      string
+	NormalizedStudentID pgtype.Text
+	Status              string
+	MaxScore            pgtype.Int4
+	FinalizedAt         pgtype.Timestamptz
+	QuizID              int64
+	QuizTitle           string
+	EntryEndsAt         pgtype.Timestamptz
+	DurationSec         int32
+	ShuffleQuestions    bool
+	ShuffleChoices      bool
+	AllowBacktracking   bool
+	RequireStudentID    bool
+	ResultsReleasedAt   pgtype.Timestamptz
+	StartsAt            pgtype.Timestamptz
+}
+
+func (q *Queries) StudentExam(ctx context.Context, arg StudentExamParams) (StudentExamRow, error) {
+	row := q.db.QueryRow(ctx, studentExam, arg.TokenHash, arg.JoinCode)
+	var i StudentExamRow
+	err := row.Scan(
+		&i.ID,
+		&i.SessionID,
+		&i.FirstName,
+		&i.LastName,
+		&i.StudentID,
+		&i.AccessKeyHash,
+		&i.TokenHash,
+		&i.ShuffleSeed,
+		&i.StartedAt,
+		&i.Deadline,
+		&i.SubmittedAt,
+		&i.Score,
+		&i.NormalizedName,
+		&i.NormalizedStudentID,
+		&i.Status,
+		&i.MaxScore,
+		&i.FinalizedAt,
+		&i.QuizID,
+		&i.QuizTitle,
+		&i.EntryEndsAt,
+		&i.DurationSec,
+		&i.ShuffleQuestions,
+		&i.ShuffleChoices,
+		&i.AllowBacktracking,
+		&i.RequireStudentID,
+		&i.ResultsReleasedAt,
+		&i.StartsAt,
+	)
+	return i, err
+}
+
+const submitParticipant = `-- name: SubmitParticipant :one
+UPDATE participants SET submitted_at = COALESCE(submitted_at, COALESCE(deadline, $2::timestamptz))
+WHERE id = $1 RETURNING id, session_id, first_name, last_name, student_id, access_key_hash, token_hash, shuffle_seed, started_at, deadline, submitted_at, score, normalized_name, normalized_student_id, status, max_score, finalized_at
+`
+
+type SubmitParticipantParams struct {
+	ID      int64
+	Column2 pgtype.Timestamptz
+}
+
+func (q *Queries) SubmitParticipant(ctx context.Context, arg SubmitParticipantParams) (Participant, error) {
+	row := q.db.QueryRow(ctx, submitParticipant, arg.ID, arg.Column2)
+	var i Participant
+	err := row.Scan(
+		&i.ID,
+		&i.SessionID,
+		&i.FirstName,
+		&i.LastName,
+		&i.StudentID,
+		&i.AccessKeyHash,
+		&i.TokenHash,
+		&i.ShuffleSeed,
+		&i.StartedAt,
+		&i.Deadline,
+		&i.SubmittedAt,
+		&i.Score,
+		&i.NormalizedName,
+		&i.NormalizedStudentID,
+		&i.Status,
+		&i.MaxScore,
+		&i.FinalizedAt,
 	)
 	return i, err
 }
@@ -568,7 +861,7 @@ func (q *Queries) UpdateQuestion(ctx context.Context, arg UpdateQuestionParams) 
 
 const updateQuiz = `-- name: UpdateQuiz :one
 UPDATE quizzes SET title = $2, entry_window_sec = $3, duration_sec = $4, shuffle_questions = $5,
-    shuffle_choices = $6, allow_backtracking = $7, require_student_id = $8 WHERE id = $1 RETURNING id, owner_id, temp_owner_id, class_id, title, entry_window_sec, duration_sec, shuffle_questions, shuffle_choices, allow_backtracking, require_student_id, require_access_key, expires_at, created_at
+    shuffle_choices = $6, allow_backtracking = $7, require_student_id = $8 WHERE id = $1 RETURNING id, owner_id, temp_owner_id, class_id, title, entry_window_sec, duration_sec, shuffle_questions, shuffle_choices, allow_backtracking, require_student_id, require_access_key, expires_at, created_at, description
 `
 
 type UpdateQuizParams struct {
@@ -609,6 +902,29 @@ func (q *Queries) UpdateQuiz(ctx context.Context, arg UpdateQuizParams) (Quiz, e
 		&i.RequireAccessKey,
 		&i.ExpiresAt,
 		&i.CreatedAt,
+		&i.Description,
 	)
 	return i, err
+}
+
+const upsertAnswer = `-- name: UpsertAnswer :exec
+INSERT INTO answers (participant_id, question_id, response, is_correct, answered_at) VALUES ($1, $2, $3, false, $4)
+ON CONFLICT (participant_id, question_id) DO UPDATE SET response = EXCLUDED.response, answered_at = EXCLUDED.answered_at
+`
+
+type UpsertAnswerParams struct {
+	ParticipantID int64
+	QuestionID    int64
+	Response      []byte
+	AnsweredAt    pgtype.Timestamptz
+}
+
+func (q *Queries) UpsertAnswer(ctx context.Context, arg UpsertAnswerParams) error {
+	_, err := q.db.Exec(ctx, upsertAnswer,
+		arg.ParticipantID,
+		arg.QuestionID,
+		arg.Response,
+		arg.AnsweredAt,
+	)
+	return err
 }

@@ -26,8 +26,19 @@ func NewAuth(pool *pgxpool.Pool) *Auth {
 }
 
 func (a *Auth) Register(ctx context.Context, email, passwordHash string, token []byte, expires time.Time) error {
-	_, err := a.queries.RegisterTeacher(ctx, db.RegisterTeacherParams{
+	return a.RegisterClaim(ctx, email, passwordHash, token, expires, nil)
+}
+
+func (a *Auth) RegisterClaim(ctx context.Context, email, passwordHash string, token []byte, expires time.Time, instant []byte) error {
+	params := db.RegisterTeacherParams{
 		Email: email, PasswordHash: passwordHash, TokenHash: tokenHash(token), ExpiresAt: timestamp(expires),
+	}
+	err := pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
+		id, err := a.queries.WithTx(tx).RegisterTeacher(ctx, params)
+		if err != nil || instant == nil {
+			return err
+		}
+		return claimWorkspace(ctx, tx, id, instant)
 	})
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "users_email_key" {
@@ -42,9 +53,41 @@ func (a *Auth) ByEmail(ctx context.Context, email string) (int64, string, error)
 }
 
 func (a *Auth) NewSession(ctx context.Context, id int64, token []byte, expires time.Time) error {
-	return a.queries.CreateTeacherSession(ctx, db.CreateTeacherSessionParams{
-		UserID: id, TokenHash: tokenHash(token), ExpiresAt: timestamp(expires),
+	return a.NewSessionClaim(ctx, id, token, expires, nil)
+}
+
+func (a *Auth) NewSessionClaim(ctx context.Context, id int64, token []byte, expires time.Time, instant []byte) error {
+	return pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
+		if err := a.queries.WithTx(tx).CreateTeacherSession(ctx, db.CreateTeacherSessionParams{
+			UserID: id, TokenHash: tokenHash(token), ExpiresAt: timestamp(expires),
+		}); err != nil {
+			return err
+		}
+		if instant == nil {
+			return nil
+		}
+		return claimWorkspace(ctx, tx, id, instant)
 	})
+}
+
+func claimWorkspace(ctx context.Context, tx pgx.Tx, accountID int64, token []byte) error {
+	var instantID int64
+	if err := tx.QueryRow(ctx, `SELECT id FROM temp_owners WHERE token_hash=$1 AND expires_at>now() FOR UPDATE`, tokenHash(token)).Scan(&instantID); err != nil {
+		return translateNotFound(err)
+	}
+	rows, err := tx.Query(ctx, `UPDATE quizzes SET owner_id=$1,temp_owner_id=NULL,expires_at=NULL WHERE temp_owner_id=$2 RETURNING id`, accountID, instantID)
+	if err != nil {
+		return err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return err
+	}
+	if _, err = tx.Exec(ctx, `UPDATE sessions SET expires_at=NULL WHERE quiz_id=ANY($1::bigint[])`, ids); err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `DELETE FROM temp_owners WHERE id=$1`, instantID)
+	return err
 }
 
 func (a *Auth) Teacher(ctx context.Context, token []byte) (int64, error) {

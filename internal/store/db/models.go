@@ -17,25 +17,31 @@ type Answer struct {
 }
 
 type Class struct {
-	ID        int64
-	OwnerID   int64
-	Name      string
-	CreatedAt pgtype.Timestamptz
+	ID          int64
+	OwnerID     int64
+	Name        string
+	CreatedAt   pgtype.Timestamptz
+	Description pgtype.Text
 }
 
 type Participant struct {
-	ID            int64
-	SessionID     int64
-	FirstName     string
-	LastName      string
-	StudentID     pgtype.Text
-	AccessKeyHash []byte
-	TokenHash     []byte
-	ShuffleSeed   int64
-	StartedAt     pgtype.Timestamptz
-	Deadline      pgtype.Timestamptz
-	SubmittedAt   pgtype.Timestamptz
-	Score         pgtype.Int8
+	ID                  int64
+	SessionID           int64
+	FirstName           string
+	LastName            string
+	StudentID           pgtype.Text
+	AccessKeyHash       []byte
+	TokenHash           []byte
+	ShuffleSeed         int64
+	StartedAt           pgtype.Timestamptz
+	Deadline            pgtype.Timestamptz
+	SubmittedAt         pgtype.Timestamptz
+	Score               pgtype.Int8
+	NormalizedName      string
+	NormalizedStudentID pgtype.Text
+	Status              string
+	MaxScore            pgtype.Int4
+	FinalizedAt         pgtype.Timestamptz
 }
 
 type Question struct {
@@ -64,6 +70,12 @@ type Quiz struct {
 	RequireAccessKey  bool
 	ExpiresAt         pgtype.Timestamptz
 	CreatedAt         pgtype.Timestamptz
+	Description       pgtype.Text
+}
+
+type RemovedParticipant struct {
+	SessionID int64
+	TokenHash []byte
 }
 
 type Session struct {
@@ -84,6 +96,8 @@ type Session struct {
 	RequireAccessKey  bool
 	ExpiresAt         pgtype.Timestamptz
 	ResultsReleasedAt pgtype.Timestamptz
+	Description       pgtype.Text
+	ReleasedAt        pgtype.Timestamptz
 }
 
 type TeacherSession struct {

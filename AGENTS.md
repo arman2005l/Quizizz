@@ -10,7 +10,7 @@
 - Go backend: cmd/server, internal/{http,service,store,auth,config}, migrations/, sqlc queries in internal/store/queries (regenerate with sqlc).
 - Frontend: web/ (Svelte + Vite). Strings in the locale files (fa + en). Use design tokens (CSS variables), logical CSS properties.
 - Commands: make dev, make test, make migrate, make build.
-- Full product spec: SPEC.md. Phases 1 to 4 are done (scaffold/auth, quizzes/exams/projector, student flow, scoring/results).
+- Full product spec: SPEC.md. Phases 1 to 5 are done (scaffold/auth, quizzes/exams/projector, student flow, scoring/results).
 
 ## Final answer format
 At the end give: what was implemented, files changed, how to test by hand, and decisions not covered by SPEC.md. Keep it short.

@@ -129,7 +129,8 @@ func (store *Quizzes) ReleaseResults(ctx context.Context, owner QuizOwner, quizI
 }
 
 type Quiz struct {
-	ID int64 `json:"id"`
+	ID      int64  `json:"id"`
+	ClassID *int64 `json:"class_id"`
 	service.QuizInput
 }
 
@@ -149,11 +150,13 @@ type Exam struct {
 	ID     int64 `json:"id"`
 	QuizID int64 `json:"quiz_id"`
 	service.QuizInput
-	JoinCode    string        `json:"join_code"`
-	StartsAt    time.Time     `json:"starts_at"`
-	EntryEndsAt time.Time     `json:"entry_ends_at"`
-	ServerTime  time.Time     `json:"server_time"`
-	Phase       service.Phase `json:"phase"`
+	JoinCode         string        `json:"join_code"`
+	StartsAt         time.Time     `json:"starts_at"`
+	EntryEndsAt      time.Time     `json:"entry_ends_at"`
+	ServerTime       time.Time     `json:"server_time"`
+	Phase            service.Phase `json:"phase"`
+	ParticipantCount int64         `json:"participant_count"`
+	AveragePercent   *float64      `json:"average_percent"`
 }
 
 type ResolvedExam struct {
@@ -163,7 +166,11 @@ type ResolvedExam struct {
 }
 
 func quizView(row db.Quiz) Quiz {
-	return Quiz{ID: row.ID, QuizInput: service.QuizInput{
+	var classID *int64
+	if row.ClassID.Valid {
+		classID = &row.ClassID.Int64
+	}
+	return Quiz{ID: row.ID, ClassID: classID, QuizInput: service.QuizInput{
 		Title: row.Title, EntryWindowSec: row.EntryWindowSec, DurationSec: row.DurationSec,
 		ShuffleQuestions: row.ShuffleQuestions, ShuffleChoices: row.ShuffleChoices,
 		AllowBack: row.AllowBacktracking, RequireStudentID: row.RequireStudentID,
@@ -445,10 +452,30 @@ func (store *Quizzes) start(ctx context.Context, owner QuizOwner, quizID int64, 
 func (store *Quizzes) Exams(ctx context.Context, owner QuizOwner, quizID int64) ([]Exam, error) {
 	return withQuiz(ctx, store, owner, quizID, readQuiz, func(queries *db.Queries, _ db.Quiz) ([]Exam, error) {
 		rows, err := queries.ListExams(ctx, quizID)
+		if err != nil {
+			return nil, err
+		}
+		stats, err := queries.ExamHistoryStats(ctx, quizID)
+		if err != nil {
+			return nil, err
+		}
+		byID := make(map[int64]db.ExamHistoryStatsRow, len(stats))
+		for _, stat := range stats {
+			byID[stat.ID] = stat
+		}
 		exams := make([]Exam, 0, len(rows))
 		now := store.now()
 		for _, row := range rows {
-			exams = append(exams, examView(row, now))
+			exam := examView(row, now)
+			if row.ReleasedAt.Valid {
+				exam.Phase = service.ResultsReleased
+			}
+			stat := byID[row.ID]
+			exam.ParticipantCount = stat.ParticipantCount
+			if stat.AveragePercent >= 0 {
+				exam.AveragePercent = &stat.AveragePercent
+			}
+			exams = append(exams, exam)
 		}
 		return exams, err
 	})

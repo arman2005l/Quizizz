@@ -22,10 +22,11 @@
   let error = $state('');
   let email = $state('');
   let password = $state('');
+  let saveCurrentWork = $state(false);
   /** @type {HTMLInputElement | undefined} */
   let emailInput = $state();
 
-  /** @param {string} path @param {string} method @param {{email: string, password: string}} [data] */
+  /** @param {string} path @param {string} method @param {{email: string, password: string, save_current_work?: boolean}} [data] */
   async function request(path, method, data) {
     const result = await api(path, method, data);
     if (result === undefined) return;
@@ -57,7 +58,7 @@
   function submit(event) {
     event.preventDefault();
     void run(async () => {
-      await request('/auth/' + action, 'POST', { email, password });
+      await request('/auth/' + action, 'POST', { email, password, save_current_work: owner === 'instant' && saveCurrentWork });
       action = '';
       password = '';
     });
@@ -114,6 +115,10 @@
     {:else}
       {#if owner === 'instant'}
         <p class="success" role="status">{copy.instantReady}</p>
+        <div class="notice">
+          <p>{copy.keepQuizzes}</p>
+          {#if !action}<button class="primary" disabled={pending} onclick={() => { saveCurrentWork = true; openAccount('register'); }}>{copy.saveCurrentWork}</button>{/if}
+        </div>
       {/if}
       {#if action}
         <form onsubmit={submit}>
@@ -126,6 +131,9 @@
               aria-describedby={action === 'register' ? 'password-help' : undefined} />
           </label>
           {#if action === 'register'}<p id="password-help" class="hint">{copy.passwordHelp}</p>{/if}
+          {#if owner === 'instant'}
+            <label><input type="checkbox" bind:checked={saveCurrentWork} /> {copy.saveCurrentWork}</label>
+          {/if}
           <div class="actions">
             <button class="primary" type="submit" disabled={pending}>{action === 'register' ? copy.register : copy.login}</button>
             <button type="button" disabled={pending} onclick={() => openAccount(action === 'register' ? 'login' : 'register')}>
@@ -145,7 +153,7 @@
               owner = 'anonymous';
             })}>{copy.exit}</button>
           {/if}
-          <button disabled={pending} onclick={() => openAccount('login')}>{copy.account}</button>
+          <button disabled={pending} onclick={() => { saveCurrentWork = owner === 'instant'; openAccount('login'); }}>{copy.account}</button>
         </div>
       {/if}
     {/if}
@@ -153,7 +161,7 @@
     {#if error}<p class="error" role="alert">{Object.hasOwn(copy.errors, error) ? copy.errors[/** @type {keyof typeof copy.errors} */ (error)] : copy.errors.internal_error}</p>{/if}
   </section>
   {#if owner !== 'anonymous'}
-    {#key owner}<Dashboard />{/key}
+    {#key owner}<Dashboard account={owner === 'teacher'} />{/key}
   {/if}
   {/if}
 </main>
