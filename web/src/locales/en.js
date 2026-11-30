@@ -31,7 +31,7 @@ export default {
   joinClosed: "The entry window has closed.",
   joinMissing: "We couldn’t find this exam. Check the code with your teacher.",
   joinStub: "Student sign-in isn’t available yet.",
-  firstName: "First name", lastName: "Last name", studentId: "Student ID", join: "Join exam", minutes: "minutes", rulesText: "Answer each question before your time ends. Your answers are saved as you go.", previous: "Previous", next: "Next", submit: "Submit", saving: "Saving…", answerSaved: "Saved", saveFailed: "Save failed; retrying", submitted: "Your answers are submitted", waitingResults: "Results will appear when everyone’s time is over.",
+  firstName: "First name", lastName: "Last name", studentId: "Student ID", join: "Join exam", minutes: "minutes", rulesText: "Answer each question before your time ends. Your answers are saved as you go.", previous: "Previous", next: "Next", submit: "Submit", saving: "Saving…", answerSaved: "Saved", saveFailed: "Save failed; retrying", submitted: "Your answers are submitted", waitingResults: "Results will appear when everyone’s time is over.", results: "Your results", incorrect: "Incorrect", unanswered: "Unanswered", yourChoice: "your choice", correctAnswer: "correct answer",
   refresh: "Check again",
   backToQuiz: "Back to quiz",
   backToQuizzes: "Back to quizzes",
@@ -42,6 +42,7 @@ export default {
   joined: "Joined",
   confirmClose: "Close entry now? No new students will be able to join.",
   closeEntry: "Close entry early",
+  releaseResults: "Release results now", confirmRelease: "Release results now? All ongoing attempts will end immediately.",
   duplicateQuiz: "Duplicate quiz",
   startExam: "Start exam",
   unsaved: "You have unsaved changes.",
@@ -104,5 +105,6 @@ export default {
     teacher_active: 'Sign out before clearing the temporary workspace.',
     network_error: 'Could not reach the server. Check your connection and try again.',
     participant_required: 'Enter your name to join this exam.', name_taken: 'That name is already in this exam.', student_id_taken: 'That student ID is already in this exam.', student_id_required: 'Student ID is required for this exam.', exam_closed: 'This exam is closed for joining.', attempt_not_started: 'Start the exam before saving an answer.', already_submitted: 'Your answers are already submitted.', time_over: 'Your time is over.', invalid_option: 'That answer is unavailable.',
+    results_not_ready: 'Results are not available yet.', results_expired: 'This exam result is no longer available.',
   },
 };

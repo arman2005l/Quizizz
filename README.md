@@ -72,13 +72,15 @@ outside the current workspace returns `404 not_found`. Errors use
 | `GET /api/quizzes/{quiz}/exams` | List runs newest first. |
 | `GET /api/quizzes/{quiz}/exams/{exam}` | Read one exam with server time, entry cutoff and phase. |
 | `POST /api/quizzes/{quiz}/exams/{exam}/close` | End entry early; the per-student time remains unchanged. |
-| `GET /api/quizzes/{quiz}/exams/{exam}/participants` | Return an empty list for now. |
+| `GET /api/quizzes/{quiz}/exams/{exam}/participants` | Owner-checked participant statuses, scores, and summary. |
+| `POST /api/quizzes/{quiz}/exams/{exam}/release` | Release results immediately and finalize all attempts. |
 | `GET /api/join/{code}` | Public, case insensitive and rate limited; returns only `exists`, `joinable`, and `title` if found. |
 | `POST /api/exams/{code}/join` | Join during entry and set the participant cookie. |
 | `GET /api/exams/{code}/state` | Resume participant state and timer metadata. |
 | `POST /api/exams/{code}/start` | Idempotently start and return questions without answers. |
 | `POST /api/exams/{code}/answers` | Idempotent answer upsert by stable option ID. |
 | `POST /api/exams/{code}/submit` | Idempotent submission with lazy expiry finalization. |
+| `GET /api/exams/{code}/results` | Cookie-authenticated score and per-question review after release. |
 
 Quiz settings include an optional plain-text `description` (up to 2,000
 characters). `POST /api/quizzes/{quiz}/start-exam` accepts an optional
@@ -175,6 +177,12 @@ shown to students does not change if the quiz default is edited later. Empty or
 whitespace-only descriptions are stored as null, line endings are normalized,
 and descriptions are limited to 2,000 characters.
 
+Phase 4 scores answers during locked, idempotent finalization. Results release
+at the effective entry cutoff plus the exam duration, or immediately when the
+teacher uses the release endpoint. Unstarted participants become
+`did_not_start` at release. Instant-mode data is retained through release plus
+24 hours; account-mode retention is unchanged.
+
 Manual checks: use two browsers or phones; join with distinct names, start,
 refresh mid-exam, disable and restore the network during an answer, clear the
 cookie, and inspect the Network tab to verify no correct answer is present.
@@ -188,3 +196,9 @@ text. Start another exam with an override, try more than 2,000 characters,
 and verify `description_too_long`; submit whitespace-only text and confirm the
 student rules card is hidden. `GET /api/join/{code}` must never contain the
 description, while the cookie-authenticated state response does.
+
+Phase 4 end-to-end checks: finish early and wait for the release countdown;
+close the browser and return with the same cookie; refresh on the result page;
+release results while another student is mid-exam; request `/results` before
+release in the Network tab and confirm `results_not_ready`; and join one
+student who never starts to verify `did_not_start` after release.

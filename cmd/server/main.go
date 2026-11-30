@@ -50,6 +50,7 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	defer pool.Close()
 
 	authStore := store.NewAuth(pool)
+	studentStore := store.NewQuizzes(pool).Students()
 	auth := httpapi.NewAuth(authStore, log, cfg.CookieSecure, cfg.SessionTTL, cfg.TempOwnerTTL)
 	mux := http.NewServeMux()
 	mux.Handle("/api/", auth.Routes(store.NewQuizzes(pool)))
@@ -93,7 +94,7 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	cleanupDone := make(chan struct{})
 	go func() {
 		defer close(cleanupDone)
-		cleanup(ctx, authStore, log)
+		cleanup(ctx, authStore, studentStore, cfg.ResultSweepInterval, log)
 	}()
 	defer func() { stop(); <-cleanupDone }()
 	serverErr := make(chan error, 1)
@@ -114,12 +115,18 @@ func run(log *slog.Logger, level *slog.LevelVar) error {
 	}
 }
 
-func cleanup(ctx context.Context, db *store.Auth, log *slog.Logger) {
-	tick := time.NewTicker(15 * time.Minute)
+func cleanup(ctx context.Context, db *store.Auth, students *store.StudentStore, interval time.Duration, log *slog.Logger) {
+	tick := time.NewTicker(interval)
 	defer tick.Stop()
 	for ctx.Err() == nil {
 		cleanupCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		if retentionErr := students.ExtendInstantRetention(cleanupCtx); retentionErr != nil && ctx.Err() == nil {
+			log.Warn("retention extension failed", "error", retentionErr)
+		}
 		err := db.Cleanup(cleanupCtx)
+		if sweepErr := students.Sweep(cleanupCtx); sweepErr != nil && ctx.Err() == nil {
+			log.Warn("result sweep failed", "error", sweepErr)
+		}
 		cancel()
 		if err != nil && ctx.Err() == nil {
 			log.Warn("expiry cleanup failed", "error_type", fmt.Sprintf("%T", err))

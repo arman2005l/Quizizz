@@ -44,6 +44,7 @@
     } catch (failure) { error = errorCode(failure); }
     finally { pending = false; }
   }
+  async function release() { pending = true; try { await api(path + '/release', 'POST'); await load(false); } catch (failure) { error = errorCode(failure); } finally { pending = false; } }
 
   onMount(() => {
     void load(false);
@@ -71,6 +72,7 @@
           {timer.format(Math.floor(remaining / 60))}:{timer.format(remaining % 60)}
         </strong>
         <p>{copy.joined}: {formatNumber(joined, $language)}</p>
+        <button disabled={pending} onclick={() => { if (confirm(copy.confirmRelease)) void release(); }}>{copy.releaseResults}</button>
       </div>
     </div>
     {#if remaining}

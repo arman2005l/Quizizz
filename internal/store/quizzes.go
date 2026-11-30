@@ -43,6 +43,82 @@ func (store *Quizzes) ParticipantCount(ctx context.Context, owner QuizOwner, qui
 	return n, translateNotFound(err)
 }
 
+type ParticipantReportRow struct {
+	FirstName   string     `json:"first_name"`
+	LastName    string     `json:"last_name"`
+	StudentID   *string    `json:"student_id"`
+	Status      string     `json:"status"`
+	StartedAt   *time.Time `json:"started_at"`
+	SubmittedAt *time.Time `json:"submitted_at"`
+	Score       *int64     `json:"score"`
+	MaxScore    *int64     `json:"max_score"`
+}
+type ParticipantReport struct {
+	Participants []ParticipantReportRow `json:"participants"`
+	Summary      map[string]any         `json:"summary"`
+}
+
+func (store *Quizzes) ParticipantReport(ctx context.Context, owner QuizOwner, quizID, examID int64) (ParticipantReport, error) {
+	var out ParticipantReport
+	rows, err := store.pool.Query(ctx, `SELECT p.first_name,p.last_name,p.student_id,p.status,p.started_at,p.submitted_at,p.score,p.max_score FROM participants p JOIN sessions s ON s.id=p.session_id JOIN quizzes q ON q.id=s.quiz_id WHERE s.id=$1 AND q.id=$2 AND (q.owner_id=$3 OR q.temp_owner_id=$4) ORDER BY p.id`, examID, quizID, owner.AccountID, owner.InstantID)
+	if err != nil {
+		return out, err
+	}
+	defer rows.Close()
+	out.Participants = []ParticipantReportRow{}
+	counts := map[string]int{"not_started": 0, "in_progress": 0, "submitted": 0, "did_not_start": 0}
+	var total float64
+	var scored int
+	for rows.Next() {
+		var p ParticipantReportRow
+		if err = rows.Scan(&p.FirstName, &p.LastName, &p.StudentID, &p.Status, &p.StartedAt, &p.SubmittedAt, &p.Score, &p.MaxScore); err != nil {
+			return out, err
+		}
+		out.Participants = append(out.Participants, p)
+		counts[p.Status]++
+		if p.Score != nil && p.MaxScore != nil && *p.MaxScore > 0 {
+			total += float64(*p.Score) * 100 / float64(*p.MaxScore)
+			scored++
+		}
+	}
+	out.Summary = map[string]any{"counts": counts, "average_percent": func() float64 {
+		if scored == 0 {
+			return 0
+		}
+		return total / float64(scored)
+	}()}
+	return out, rows.Err()
+}
+func (store *Quizzes) ReleaseResults(ctx context.Context, owner QuizOwner, quizID, examID int64) error {
+	var ok bool
+	if err := store.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM sessions s JOIN quizzes q ON q.id=s.quiz_id WHERE s.id=$1 AND q.id=$2 AND (q.owner_id=$3 OR q.temp_owner_id=$4))`, examID, quizID, owner.AccountID, owner.InstantID).Scan(&ok); err != nil {
+		return err
+	}
+	if !ok {
+		return ErrNotFound
+	}
+	_, err := store.pool.Exec(ctx, `UPDATE sessions SET released_at=COALESCE(released_at,$2) WHERE id=$1`, examID, store.now())
+	if err != nil {
+		return err
+	}
+	rows, err := store.pool.Query(ctx, `SELECT id FROM participants WHERE session_id=$1`, examID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	student := NewStudentStore(store.pool)
+	for rows.Next() {
+		var id int64
+		if err = rows.Scan(&id); err != nil {
+			return err
+		}
+		if _, err = student.Finalize(ctx, id, true); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
+}
+
 type Quiz struct {
 	ID int64 `json:"id"`
 	service.QuizInput
@@ -374,7 +450,7 @@ func (store *Quizzes) Exam(ctx context.Context, owner QuizOwner, quizID, examID 
 	if closeEarly {
 		access = writeQuiz
 	}
-	return withQuiz(ctx, store, owner, quizID, access, func(queries *db.Queries, _ db.Quiz) (Exam, error) {
+	result, err := withQuiz(ctx, store, owner, quizID, access, func(queries *db.Queries, _ db.Quiz) (Exam, error) {
 		var row db.Session
 		var err error
 		if closeEarly {
@@ -384,6 +460,14 @@ func (store *Quizzes) Exam(ctx context.Context, owner QuizOwner, quizID, examID 
 		}
 		return examView(row, store.now()), err
 	})
+	if err == nil {
+		var released *time.Time
+		_ = store.pool.QueryRow(ctx, `SELECT released_at FROM sessions WHERE id=$1`, examID).Scan(&released)
+		if released != nil {
+			result.Phase = service.ResultsReleased
+		}
+	}
+	return result, err
 }
 
 func (store *Quizzes) Resolve(ctx context.Context, code string) (ResolvedExam, error) {

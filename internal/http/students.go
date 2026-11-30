@@ -65,17 +65,44 @@ func (api *quizAPI) studentState(w http.ResponseWriter, r *http.Request) {
 	if now.Before(s.EntryEndsAt) {
 		phase = service.Open
 	}
-	if s.Deadline != nil && !now.Before(*s.Deadline) {
+	release := s.EntryEndsAt.Add(time.Duration(s.DurationSec) * time.Second)
+	if s.ReleasedAt != nil {
+		release = *s.ReleasedAt
+	}
+	if !now.Before(release) {
+		phase = service.ResultsReleased
+	} else if s.Deadline != nil && !now.Before(*s.Deadline) {
 		phase = service.AwaitingResults
 	}
-	status := "not_started"
-	if s.StartedAt != nil {
-		status = "in_progress"
+	status := s.Status
+	writeJSON(w, 200, map[string]any{"title": s.Title, "description": s.Description, "phase": phase, "server_time": now.UTC(), "status": status, "deadline": s.Deadline, "results_release_time": release, "allow_back": s.AllowBack, "question_count": api.questionCount(r, s), "duration_sec": s.DurationSec})
+}
+func (api *quizAPI) studentResults(w http.ResponseWriter, r *http.Request) {
+	code := strings.ToUpper(r.PathValue("code"))
+	token, ok := api.token(r, code)
+	if !ok {
+		problem(w, 401, "participant_required")
+		return
 	}
-	if s.SubmittedAt != nil {
-		status = "submitted"
+	state, err := api.students.StateRaw(r.Context(), code, token)
+	if err != nil {
+		problem(w, 410, "results_expired")
+		return
 	}
-	writeJSON(w, 200, map[string]any{"title": s.Title, "description": s.Description, "phase": phase, "server_time": now.UTC(), "status": status, "deadline": s.Deadline, "results_release_time": s.ResultsReleasedAt, "allow_back": s.AllowBack, "question_count": api.questionCount(r, s), "duration_sec": s.DurationSec})
+	result, err := api.students.Results(r.Context(), state)
+	if err == store.ErrResultsNotReady {
+		problem(w, 409, "results_not_ready")
+		return
+	}
+	if err == store.ErrResultsExpired {
+		problem(w, 410, "results_expired")
+		return
+	}
+	if err != nil {
+		api.auth.internalError(w, r, err)
+		return
+	}
+	writeJSON(w, 200, result)
 }
 func (api *quizAPI) questionCount(r *http.Request, s store.StudentState) int {
 	qs, _ := api.students.Questions(r.Context(), s)

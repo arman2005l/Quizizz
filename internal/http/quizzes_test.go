@@ -273,9 +273,9 @@ func TestQuizRoutes(t *testing.T) {
 		if len(listed) != 2 || listed[0].ID != secondExam.ID {
 			t.Fatalf("exam listing = %+v", listed)
 		}
-		var participants []struct{}
+		var participants store.ParticipantReport
 		call(t, "GET", examPath+"/participants", "", instant, 200, &participants)
-		if participants == nil || len(participants) != 0 {
+		if participants.Participants == nil || len(participants.Participants) != 0 {
 			t.Fatalf("participants = %+v", participants)
 		}
 		var public map[string]any

@@ -24,6 +24,8 @@ var (
 	ErrAlreadySubmitted  = errors.New("already submitted")
 	ErrDeadline          = errors.New("deadline")
 	ErrInvalidOption     = errors.New("invalid option")
+	ErrResultsNotReady   = errors.New("results not ready")
+	ErrResultsExpired    = errors.New("results expired")
 )
 
 type StudentStore struct {
@@ -50,6 +52,9 @@ type StudentState struct {
 	Title, Description                                            string
 	EntryEndsAt, StartsAt                                         time.Time
 	ResultsReleasedAt                                             *time.Time
+	ReleasedAt                                                    *time.Time
+	Status                                                        string
+	Score, MaxScore                                               *int64
 	DurationSec                                                   int32
 	ShuffleQuestions, ShuffleChoices, AllowBack, RequireStudentID bool
 }
@@ -58,7 +63,7 @@ func scanState(row pgx.Row) (StudentState, error) {
 	var s StudentState
 	var submitted, started, deadline, released *time.Time
 	var studentID *string
-	err := row.Scan(&s.ID, &s.SessionID, &s.TokenHash, &s.FirstName, &s.LastName, &studentID, &s.ShuffleSeed, &started, &deadline, &submitted, &s.Title, &s.Description, &s.EntryEndsAt, &released, &s.StartsAt, &s.DurationSec, &s.ShuffleQuestions, &s.ShuffleChoices, &s.AllowBack, &s.RequireStudentID)
+	err := row.Scan(&s.ID, &s.SessionID, &s.TokenHash, &s.FirstName, &s.LastName, &studentID, &s.ShuffleSeed, &started, &deadline, &submitted, &s.Status, &s.Score, &s.MaxScore, &s.Title, &s.Description, &s.EntryEndsAt, &released, &s.ReleasedAt, &s.StartsAt, &s.DurationSec, &s.ShuffleQuestions, &s.ShuffleChoices, &s.AllowBack, &s.RequireStudentID)
 	if err != nil {
 		return s, err
 	}
@@ -70,19 +75,23 @@ func scanState(row pgx.Row) (StudentState, error) {
 	return s, nil
 }
 
-const stateSQL = `SELECT p.id,p.session_id,p.token_hash,p.first_name,p.last_name,p.student_id,p.shuffle_seed,p.started_at,p.deadline,p.submitted_at,s.quiz_title,COALESCE(s.description,''),s.entry_ends_at,s.results_released_at,s.starts_at,s.duration_sec,s.shuffle_questions,s.shuffle_choices,s.allow_backtracking,s.require_student_id FROM participants p JOIN sessions s ON s.id=p.session_id WHERE p.token_hash=$1 AND s.join_code=$2`
+const stateSQL = `SELECT p.id,p.session_id,p.token_hash,p.first_name,p.last_name,p.student_id,p.shuffle_seed,p.started_at,p.deadline,p.submitted_at,p.status,p.score,p.max_score,s.quiz_title,COALESCE(s.description,''),s.entry_ends_at,s.results_released_at,s.released_at,s.starts_at,s.duration_sec,s.shuffle_questions,s.shuffle_choices,s.allow_backtracking,s.require_student_id FROM participants p JOIN sessions s ON s.id=p.session_id WHERE p.token_hash=$1 AND s.join_code=$2`
 
 func (s *StudentStore) State(ctx context.Context, code string, token []byte) (StudentState, error) {
 	state, err := scanState(s.pool.QueryRow(ctx, stateSQL, hashToken(token), code))
 	if err != nil {
 		return state, translateNotFound(err)
 	}
-	if state.SubmittedAt == nil && state.Deadline != nil && s.now().After(state.Deadline.Add(s.grace)) {
-		_, _ = s.pool.Exec(ctx, `UPDATE participants SET submitted_at=deadline WHERE id=$1 AND submitted_at IS NULL`, state.ID)
-		t := *state.Deadline
-		state.SubmittedAt = &t
+	if state.Status != "submitted" && state.Status != "did_not_start" {
+		_, _ = s.Finalize(ctx, state.ID, false)
+		state, err = s.StateRaw(ctx, code, token)
 	}
 	return state, nil
+}
+
+func (s *StudentStore) StateRaw(ctx context.Context, code string, token []byte) (StudentState, error) {
+	state, err := scanState(s.pool.QueryRow(ctx, stateSQL, hashToken(token), code))
+	return state, translateNotFound(err)
 }
 func (s *StudentStore) Join(ctx context.Context, code, first, last, student string) ([]byte, StudentState, error) {
 	n := service.NormalizeStudent(first + " " + last)
@@ -192,17 +201,22 @@ func (s *StudentStore) Questions(ctx context.Context, state StudentState) ([]Stu
 }
 func (s *StudentStore) Start(ctx context.Context, state StudentState) (StudentState, error) {
 	now := s.now()
-	err := s.pool.QueryRow(ctx, `UPDATE participants SET started_at=COALESCE(started_at,$2),deadline=COALESCE(deadline,$2+s.duration_sec*interval '1 second') FROM sessions s WHERE participants.id=$1 RETURNING participants.started_at,participants.deadline,participants.submitted_at`, state.ID, now).Scan(&state.StartedAt, &state.Deadline, &state.SubmittedAt)
+	err := s.pool.QueryRow(ctx, `UPDATE participants SET started_at=COALESCE(started_at,$2),deadline=COALESCE(deadline,$2+s.duration_sec*interval '1 second'),status='in_progress' FROM sessions s WHERE participants.id=$1 AND participants.status IN ('not_started','in_progress') RETURNING participants.started_at,participants.deadline,participants.submitted_at`, state.ID, now).Scan(&state.StartedAt, &state.Deadline, &state.SubmittedAt)
 	return state, err
 }
 func (s *StudentStore) Answer(ctx context.Context, state StudentState, qid int64, option string) error {
-	if state.StartedAt == nil {
+	var status string
+	var deadline *time.Time
+	if err := s.pool.QueryRow(ctx, `SELECT status,deadline FROM participants WHERE id=$1`, state.ID).Scan(&status, &deadline); err != nil {
+		return err
+	}
+	if status == "not_started" {
 		return ErrNoAttempt
 	}
-	if state.SubmittedAt != nil {
+	if status == "submitted" || status == "did_not_start" {
 		return ErrAlreadySubmitted
 	}
-	if s.now().After(state.Deadline.Add(s.grace)) {
+	if deadline == nil || s.now().After(deadline.Add(s.grace)) {
 		return ErrDeadline
 	}
 	var ok bool
@@ -213,15 +227,211 @@ func (s *StudentStore) Answer(ctx context.Context, state StudentState, qid int64
 	if !ok {
 		return ErrInvalidOption
 	}
-	_, err = s.pool.Exec(ctx, `INSERT INTO answers(participant_id,question_id,response,is_correct,answered_at) VALUES($1,$2,$3,false,$4) ON CONFLICT(participant_id,question_id) DO UPDATE SET response=EXCLUDED.response,answered_at=EXCLUDED.answered_at`, state.ID, qid, []byte(fmt.Sprintf(`{"option_id":%q}`, option)), s.now())
+	result, err := s.pool.Exec(ctx, `INSERT INTO answers(participant_id,question_id,response,is_correct,answered_at) SELECT $1,$2,$3,false,$4 WHERE EXISTS (SELECT 1 FROM participants WHERE id=$1 AND status='in_progress' AND deadline + $5 * interval '1 second' >= $4) ON CONFLICT(participant_id,question_id) DO UPDATE SET response=EXCLUDED.response,answered_at=EXCLUDED.answered_at`, state.ID, qid, []byte(fmt.Sprintf(`{"option_id":%q}`, option)), s.now(), int(s.grace/time.Second))
+	if err == nil && result.RowsAffected() == 0 {
+		return ErrAlreadySubmitted
+	}
 	return err
 }
 func (s *StudentStore) Submit(ctx context.Context, state StudentState) (StudentState, error) {
-	err := s.pool.QueryRow(ctx, `UPDATE participants SET submitted_at=COALESCE(submitted_at,COALESCE(deadline,$2)) WHERE id=$1 RETURNING submitted_at`, state.ID, s.now()).Scan(&state.SubmittedAt)
+	_, err := s.Finalize(ctx, state.ID, true)
 	return state, err
+}
+
+func (s *StudentStore) Finalize(ctx context.Context, participantID int64, force bool) (bool, error) {
+	var finalized bool
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var status string
+		var started, deadline, submitted *time.Time
+		var entryEnd, released *time.Time
+		var duration int32
+		err := tx.QueryRow(ctx, `SELECT p.status,p.started_at,p.deadline,p.submitted_at,s.entry_ends_at,s.released_at,s.duration_sec FROM participants p JOIN sessions s ON s.id=p.session_id WHERE p.id=$1 FOR UPDATE`, participantID).Scan(&status, &started, &deadline, &submitted, &entryEnd, &released, &duration)
+		if err != nil {
+			return err
+		}
+		if status == "submitted" || status == "did_not_start" {
+			finalized = true
+			return nil
+		}
+		now := s.now()
+		release := entryEnd.Add(time.Duration(duration) * time.Second)
+		if released != nil {
+			release = *released
+		}
+		if !force {
+			if started == nil {
+				if now.Before(release) {
+					return nil
+				}
+			} else if deadline == nil || now.Before(deadline.Add(s.grace)) {
+				return nil
+			}
+		}
+		finalized = true
+		finalAt := now
+		if !force && deadline != nil {
+			finalAt = *deadline
+		}
+		if started == nil {
+			_, err = tx.Exec(ctx, `UPDATE participants SET status='did_not_start',submitted_at=NULL,finalized_at=$2,score=0,max_score=0 WHERE id=$1`, participantID, finalAt)
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE participants SET status='submitted',submitted_at=COALESCE(submitted_at,$2),finalized_at=$2 WHERE id=$1`, participantID, finalAt)
+		if err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, `SELECT a.question_id,a.response,q.correct,q.points FROM answers a JOIN questions q ON q.id=a.question_id WHERE a.participant_id=$1`, participantID)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		var score, max int64
+		for rows.Next() {
+			var qid int64
+			var response, correct []byte
+			var points int32
+			if err = rows.Scan(&qid, &response, &correct, &points); err != nil {
+				return err
+			}
+			max += int64(points)
+			var choice struct {
+				OptionID string `json:"option_id"`
+			}
+			_ = json.Unmarshal(response, &choice)
+			var correctIndex int
+			_ = json.Unmarshal(correct, &correctIndex)
+			want := fmt.Sprintf("q%d-o%d", qid, correctIndex)
+			ok := choice.OptionID == want
+			if ok {
+				score += int64(points)
+			}
+			if _, err = tx.Exec(ctx, `UPDATE answers SET is_correct=$3 WHERE participant_id=$1 AND question_id=$2`, participantID, qid, ok); err != nil {
+				return err
+			}
+		}
+		if err = rows.Err(); err != nil {
+			return err
+		}
+		var total int64
+		if err = tx.QueryRow(ctx, `SELECT COALESCE(sum(points),0) FROM questions WHERE quiz_id=(SELECT quiz_id FROM sessions WHERE id=(SELECT session_id FROM participants WHERE id=$1))`, participantID).Scan(&total); err != nil {
+			return err
+		}
+		if _, err = tx.Exec(ctx, `UPDATE participants SET score=$2,max_score=$3 WHERE id=$1`, participantID, score, total); err != nil {
+			return err
+		}
+		return nil
+	})
+	return finalized, err
 }
 func (s *StudentStore) Count(ctx context.Context, sessionID int64) (int64, error) {
 	var n int64
 	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM participants WHERE session_id=$1`, sessionID).Scan(&n)
 	return n, err
+}
+func (s *StudentStore) Sweep(ctx context.Context) error {
+	rows, err := s.pool.Query(ctx, `SELECT p.id FROM participants p JOIN sessions s ON s.id=p.session_id WHERE p.status NOT IN ('submitted','did_not_start') AND (p.deadline IS NOT NULL AND p.deadline + $1 * interval '1 second' < $2 OR p.deadline IS NULL AND COALESCE(s.released_at,s.entry_ends_at+s.duration_sec*interval '1 second') <= $2)`, int(s.grace/time.Second), s.now())
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		if err = rows.Scan(&id); err != nil {
+			return err
+		}
+		if _, err = s.Finalize(ctx, id, false); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
+}
+func (s *StudentStore) ExtendInstantRetention(ctx context.Context) error {
+	_, err := s.pool.Exec(ctx, `UPDATE quizzes q SET expires_at=GREATEST(q.expires_at, r.release_at + interval '24 hours') FROM (SELECT s.quiz_id,COALESCE(s.released_at,s.entry_ends_at+s.duration_sec*interval '1 second') AS release_at FROM sessions s) r WHERE q.id=r.quiz_id AND q.temp_owner_id IS NOT NULL`)
+	return err
+}
+
+type ResultOption struct {
+	ID   string `json:"id"`
+	Text string `json:"text"`
+}
+type ResultQuestion struct {
+	ID             int64          `json:"id"`
+	Prompt         string         `json:"prompt"`
+	Options        []ResultOption `json:"options"`
+	Chosen         *string        `json:"chosen_option_id"`
+	Correct        string         `json:"correct_option_id"`
+	IsCorrect      bool           `json:"is_correct"`
+	PointsEarned   int64          `json:"points_earned"`
+	PointsPossible int64          `json:"points_possible"`
+}
+type StudentResult struct {
+	Score     int64            `json:"score"`
+	MaxScore  int64            `json:"max_score"`
+	Percent   float64          `json:"percent"`
+	Status    string           `json:"status"`
+	Questions []ResultQuestion `json:"questions"`
+}
+
+func (s *StudentStore) Results(ctx context.Context, state StudentState) (StudentResult, error) {
+	now := s.now()
+	release := state.EntryEndsAt.Add(time.Duration(state.DurationSec) * time.Second)
+	if state.ReleasedAt != nil {
+		release = *state.ReleasedAt
+	}
+	if now.Before(release) {
+		return StudentResult{}, ErrResultsNotReady
+	}
+	if state.Status != "submitted" && state.Status != "did_not_start" {
+		_, _ = s.Finalize(ctx, state.ID, true)
+		_ = s.pool.QueryRow(ctx, `SELECT status,score,max_score FROM participants WHERE id=$1`, state.ID).Scan(&state.Status, &state.Score, &state.MaxScore)
+	}
+	var score, max int64
+	if state.Score != nil {
+		score = *state.Score
+	}
+	if state.MaxScore != nil {
+		max = *state.MaxScore
+	}
+	result := StudentResult{Score: score, MaxScore: max, Status: state.Status}
+	if max > 0 {
+		result.Percent = float64(score) * 100 / float64(max)
+	}
+	rows, err := s.pool.Query(ctx, `SELECT q.id,q.prompt,q.options,q.correct,q.points,a.response,a.is_correct FROM questions q LEFT JOIN answers a ON a.question_id=q.id AND a.participant_id=$1 WHERE q.quiz_id=(SELECT quiz_id FROM sessions WHERE id=$2) ORDER BY q.position`, state.ID, state.SessionID)
+	if err != nil {
+		return result, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var q ResultQuestion
+		var raw, correct []byte
+		var points int32
+		var response []byte
+		var isCorrect *bool
+		if err = rows.Scan(&q.ID, &q.Prompt, &raw, &correct, &points, &response, &isCorrect); err != nil {
+			return result, err
+		}
+		var opts []string
+		_ = json.Unmarshal(raw, &opts)
+		for i, text := range opts {
+			q.Options = append(q.Options, ResultOption{ID: fmt.Sprintf("q%d-o%d", q.ID, i), Text: text})
+		}
+		var idx int
+		_ = json.Unmarshal(correct, &idx)
+		q.Correct = fmt.Sprintf("q%d-o%d", q.ID, idx)
+		q.PointsPossible = int64(points)
+		if isCorrect != nil {
+			q.IsCorrect = *isCorrect
+			q.PointsEarned = int64(points)
+			var choice struct {
+				OptionID string `json:"option_id"`
+			}
+			_ = json.Unmarshal(response, &choice)
+			q.Chosen = &choice.OptionID
+			if !q.IsCorrect {
+				q.PointsEarned = 0
+			}
+		}
+		result.Questions = append(result.Questions, q)
+	}
+	return result, rows.Err()
 }

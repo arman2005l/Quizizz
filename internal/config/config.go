@@ -8,16 +8,21 @@ import (
 )
 
 type Config struct {
-	Addr         string
-	DatabaseURL  string
-	CookieSecure bool
-	SessionTTL   time.Duration
-	TempOwnerTTL time.Duration
-	LogLevel     string
+	Addr                string
+	DatabaseURL         string
+	CookieSecure        bool
+	SessionTTL          time.Duration
+	TempOwnerTTL        time.Duration
+	LogLevel            string
+	ResultSweepInterval time.Duration
 }
 
 func Load() (Config, error) {
 	c := Config{Addr: env("ADDR", ":8080"), DatabaseURL: os.Getenv("DATABASE_URL"), LogLevel: env("LOG_LEVEL", "info")}
+	var err error
+	if c.ResultSweepInterval, err = duration("RESULT_SWEEP_INTERVAL", "10s"); err != nil {
+		return c, err
+	}
 	secure, err := strconv.ParseBool(env("COOKIE_SECURE", "true"))
 	if err != nil {
 		return c, fmt.Errorf("COOKIE_SECURE: %w", err)

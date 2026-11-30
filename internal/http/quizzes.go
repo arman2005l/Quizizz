@@ -52,6 +52,7 @@ func (api *quizAPI) register(mux *http.ServeMux) {
 		"GET " + exams:                          api.listExams,
 		"GET " + exams + "/{item}":              api.exam,
 		"POST " + exams + "/{item}/close":       api.exam,
+		"POST " + exams + "/{item}/release":     api.release,
 		"GET " + exams + "/{item}/participants": api.participants,
 	} {
 		mux.Handle(pattern, api.auth.WithCurrentOwner(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -82,6 +83,7 @@ func (api *quizAPI) register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/exams/{code}/start", api.studentStart)
 	mux.HandleFunc("POST /api/exams/{code}/answers", api.studentAnswer)
 	mux.HandleFunc("POST /api/exams/{code}/submit", api.studentSubmit)
+	mux.HandleFunc("GET /api/exams/{code}/results", api.studentResults)
 }
 
 func routeID(r *http.Request, name string) (int64, bool) {
@@ -240,10 +242,13 @@ func (api *quizAPI) exam(w http.ResponseWriter, r *http.Request, owner store.Qui
 	data, err := api.store.Exam(r.Context(), owner, quizID, examID, r.Method == http.MethodPost)
 	api.respond(w, r, http.StatusOK, data, err)
 }
+func (api *quizAPI) release(w http.ResponseWriter, r *http.Request, owner store.QuizOwner, quizID, examID int64) {
+	api.respond(w, r, http.StatusNoContent, nil, api.store.ReleaseResults(r.Context(), owner, quizID, examID))
+}
 
 func (api *quizAPI) participants(w http.ResponseWriter, r *http.Request, owner store.QuizOwner, quizID, examID int64) {
-	count, err := api.store.ParticipantCount(r.Context(), owner, quizID, examID)
-	api.respond(w, r, http.StatusOK, map[string]int64{"count": count}, err)
+	data, err := api.store.ParticipantReport(r.Context(), owner, quizID, examID)
+	api.respond(w, r, http.StatusOK, data, err)
 }
 
 func (api *quizAPI) resolve(w http.ResponseWriter, r *http.Request) {
