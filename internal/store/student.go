@@ -85,7 +85,7 @@ func scanState(row pgx.Row) (StudentState, error) {
 const stateSQL = `SELECT p.id,p.session_id,p.token_hash,p.first_name,p.last_name,p.student_id,p.shuffle_seed,p.started_at,p.deadline,p.submitted_at,p.status,p.score,p.max_score,s.quiz_title,COALESCE(s.description,''),s.entry_ends_at,s.results_released_at,s.released_at,s.starts_at,s.duration_sec,s.shuffle_questions,s.shuffle_choices,s.allow_backtracking,s.require_student_id FROM participants p JOIN sessions s ON s.id=p.session_id WHERE p.token_hash=$1 AND s.join_code=$2`
 
 func (s *StudentStore) State(ctx context.Context, code string, token []byte) (StudentState, error) {
-	state, err := scanState(s.pool.QueryRow(ctx, stateSQL, hashToken(token), code))
+	state, err := s.StateRaw(ctx, code, token)
 	if err != nil {
 		return state, translateNotFound(err)
 	}
@@ -93,11 +93,20 @@ func (s *StudentStore) State(ctx context.Context, code string, token []byte) (St
 		_, _ = s.Finalize(ctx, state.ID, false)
 		state, err = s.StateRaw(ctx, code, token)
 	}
-	return state, nil
+	return state, err
 }
 
 func (s *StudentStore) StateRaw(ctx context.Context, code string, token []byte) (StudentState, error) {
 	state, err := scanState(s.pool.QueryRow(ctx, stateSQL, hashToken(token), code))
+	if errors.Is(err, pgx.ErrNoRows) {
+		var removed bool
+		if lookupErr := s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM removed_participants p JOIN sessions s ON s.id=p.session_id WHERE s.join_code=$1 AND p.token_hash=$2)`, code, hashToken(token)).Scan(&removed); lookupErr != nil {
+			return state, lookupErr
+		}
+		if removed {
+			return state, ErrParticipantRemoved
+		}
+	}
 	return state, translateNotFound(err)
 }
 func (s *StudentStore) Join(ctx context.Context, code, first, last, student string) ([]byte, StudentState, error) {

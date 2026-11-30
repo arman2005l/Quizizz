@@ -65,6 +65,9 @@ type ParticipantReport struct {
 
 func (store *Quizzes) ParticipantReport(ctx context.Context, owner QuizOwner, quizID, examID int64) (ParticipantReport, error) {
 	var out ParticipantReport
+	if _, err := store.Exam(ctx, owner, quizID, examID, false); err != nil {
+		return out, err
+	}
 	rows, err := store.pool.Query(ctx, `SELECT p.first_name,p.last_name,p.student_id,p.status,p.started_at,p.submitted_at,p.score,p.max_score FROM participants p JOIN sessions s ON s.id=p.session_id JOIN quizzes q ON q.id=s.quiz_id WHERE s.id=$1 AND q.id=$2 AND (q.owner_id=$3 OR q.temp_owner_id=$4) ORDER BY p.id`, examID, quizID, owner.AccountID, owner.InstantID)
 	if err != nil {
 		return out, err

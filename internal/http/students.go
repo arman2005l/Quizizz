@@ -187,7 +187,7 @@ func (api *quizAPI) withStudent(w http.ResponseWriter, r *http.Request, fn func(
 	}
 	s, err := api.students.State(r.Context(), code, token)
 	if err != nil {
-		problem(w, 404, "not_found")
+		api.respond(w, r, 404, nil, err)
 		return
 	}
 	v, err := fn(s, code)

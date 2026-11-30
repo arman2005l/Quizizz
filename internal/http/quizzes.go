@@ -38,6 +38,10 @@ func (api *quizAPI) register(mux *http.ServeMux) {
 	const questions = quiz + "/questions"
 	const exams = quiz + "/exams"
 	for pattern, handler := range map[string]quizHandler{
+		"POST /api/teacher/exams/{item}/participants/{participant}/remove": api.removeParticipant,
+		"DELETE /api/teacher/exams/{item}":                                 api.deleteExam,
+		"GET /api/teacher/exams/{item}/analytics":                          api.analytics,
+		"GET /api/teacher/exams/{item}/export.csv":                         api.exportCSV,
 		"GET " + quizzes:                         api.listQuizzes,
 		"POST " + quizzes:                        api.saveQuiz,
 		"GET " + quiz:                            api.getQuiz,
@@ -116,6 +120,12 @@ func (api *quizAPI) respond(w http.ResponseWriter, r *http.Request, status int, 
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		problem(w, http.StatusNotFound, "not_found")
+	case errors.Is(err, store.ErrParticipantRemoved):
+		problem(w, http.StatusGone, "participant_removed")
+	case errors.Is(err, store.ErrParticipantFinalized):
+		problem(w, http.StatusConflict, "participant_finalized")
+	case errors.Is(err, store.ErrExamReleased):
+		problem(w, http.StatusConflict, "results_released")
 	case errors.Is(err, store.ErrQuizLocked):
 		problem(w, http.StatusConflict, "quiz_locked")
 	case errors.Is(err, store.ErrQuestionLimit):
