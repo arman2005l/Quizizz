@@ -1,4 +1,12 @@
 export default {
+  studentDetails: 'مشخصات شما', examRules: 'پیش از شروع', answerQuestions: 'پاسخ به سؤال‌ها', reviewAnswers: 'مرور پاسخ‌ها',
+  nameRequired: 'لطفاً نام خود را وارد کنید.', studentIdHint: 'در صورت نیاز معلم وارد کنید.', timeRemaining: 'زمان باقی‌مانده',
+  answered: 'پاسخ داده‌شده', reviewHint: 'پیش از ثبت، پاسخ‌هایتان را بررسی کنید.', reviewLocked: 'در این آزمون بازگشت به سؤال‌های قبلی ممکن نیست.',
+  resultsCountdown: 'زمان تا اعلام نتایج', resultsSoon: 'در حال بررسی نتایج…', waitingReassurance: 'با خیال راحت منتظر بمانید. پاسخ‌هایتان دریافت شد.',
+  scoreHigh: 'عالی بود!', scoreMid: 'تلاش خوبی بود!', scoreLow: 'به تمرین ادامه بده!',
+  scoreHighHint: 'عملکردت عالی بود. همین‌طور ادامه بده!', scoreMidHint: 'پاسخ‌ها را مرور کن و به یادگیری ادامه بده.', scoreLowHint: 'هر آزمون فرصتی برای یادگیری است. دفعهٔ بعد دوباره تلاش کن.',
+  fullscreen: 'تمام‌صفحه', exitFullscreen: 'خروج از تمام‌صفحه', fullscreenUnavailable: 'نمایش تمام‌صفحه در این مرورگر در دسترس نیست.',
+  retrySave: 'تلاش دوباره برای ذخیره', answerSaveError: 'پاسخ ذخیره نشد', noBackHint: 'در این آزمون امکان بازگشت به سؤال‌های قبلی وجود ندارد.',
   howItWorks: 'چطور کار می‌کند؟', showQR: 'نمایش کد QR', seeResults: 'مشاهدهٔ نتایج',
   stepCreate: 'سؤال‌هایتان را در چند دقیقه آماده کنید.', stepQR: 'دانش‌آموزان با گوشی خود وارد آزمون می‌شوند.', stepResults: 'نمره‌ها و عملکرد کلاس را بررسی کنید.',
   features: 'همهٔ ابزارهای لازم برای آزمون', featureTimers: 'زمان‌بندی انعطاف‌پذیر', featureShuffle: 'ترتیب تصادفی سؤال‌ها و گزینه‌ها', featureLive: 'پنل زندهٔ معلم', featureResults: 'نتایج و تحلیل',

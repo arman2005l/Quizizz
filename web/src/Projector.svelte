@@ -1,5 +1,7 @@
 <script>
   import Skeleton from './lib/ui/Skeleton.svelte';
+  import TimerRing from './lib/ui/TimerRing.svelte';
+  import Button from './lib/ui/Button.svelte';
   import {onMount} from 'svelte';
   import qrcode from 'qrcode-generator';
   import {api, errorCode} from './api.js';
@@ -29,9 +31,16 @@
     qr.make();
     return qr.createDataURL(8, 32);
   });
-  let timer = $derived(new Intl.NumberFormat($language === 'fa' ? 'fa-IR-u-nu-arabext' : 'en-u-nu-latn', {
-    minimumIntegerDigits: 2, useGrouping: false,
-  }));
+  /** @type {HTMLElement|undefined} */
+  let projection=$state();
+  let fullscreen=$state(false), fullscreenError=$state(false);
+  async function toggleFullscreen(){
+    try{
+      if(document.fullscreenElement)await document.exitFullscreen();
+      else if(projection?.requestFullscreen)await projection.requestFullscreen();
+      else fullscreenError=true;
+    }catch{fullscreenError=true}
+  }
 
   /** @param {boolean} close */
   async function load(close) {
@@ -85,7 +94,9 @@
     }
     const refresh = setInterval(() => { if (!pending && !connected) void load(false); }, 5000);
     const interval = setInterval(() => { now = performance.now(); }, 200);
-    return () => { source?.close(); clearInterval(interval); clearInterval(refresh); };
+    const syncFullscreen=()=>{fullscreen=document.fullscreenElement===projection;fullscreenError=false};
+    document.addEventListener('fullscreenchange',syncFullscreen);
+    return () => { source?.close(); clearInterval(interval); clearInterval(refresh); document.removeEventListener('fullscreenchange',syncFullscreen); };
   });
 </script>
 
@@ -94,24 +105,23 @@
 {#if !exam && pending}
   <Skeleton label={copy.waiting}/>
 {:else if exam}
-  <section class="panel projection">
+  <section class="panel projection" bind:this={projection}>
+    <div class="projection-tools"><Button onclick={toggleFullscreen}>{fullscreen?'↙':'⛶'} {fullscreen?copy.exitFullscreen:copy.fullscreen}</Button></div>
+    {#if fullscreenError}<p role="alert">{copy.fullscreenUnavailable}</p>{/if}
     <h1 dir="auto">{exam.title}</h1>
     <div class="projection-layout">
-      <img src={qrImage} alt={copy.qrAlt} />
+      <div class="qr-card"><img src={qrImage} alt={copy.qrAlt} /></div>
       <div class="projector-details">
         <p>{copy.joinCode}</p>
         <strong class="code" dir="ltr">{exam.join_code}</strong>
         <a href={joinUrl} dir="ltr">{joinUrl}</a>
         <p>{remaining ? copy.timeToJoin : copy.entryClosed}</p>
-        <strong class="timer" role="timer" dir="ltr">
-          {timer.format(Math.floor(remaining / 60))}:{timer.format(remaining % 60)}
-        </strong>
-        <p>{copy.joined}: {formatNumber(joined, $language)}</p>
+        <div class="timer"><TimerRing {remaining} total={exam.entry_window_sec} label={copy.timeToJoin}/></div>
         <button disabled={pending} onclick={() => { if (confirm(copy.confirmRelease)) void release(); }}>{copy.releaseResults}</button>
       </div>
     </div>
     <div class="roster" aria-label={copy.joinedNames}>
-      <h2>{copy.joinedNames}</h2>
+      <h2>{copy.joinedNames} <span class="live-count" aria-live="polite">{formatNumber(joined,$language)}</span></h2>
       <ul>
         {#each names as participant (participant.id)}
           <li dir="auto">{participant.first_name} {participant.last_name}</li>
@@ -126,18 +136,23 @@
 
 <style>
   .projection { text-align: center; margin-block-start: var(--space-3); }
+  .projection:fullscreen{overflow:auto;background:var(--bg);color:var(--text);padding:clamp(1rem,3vw,3rem);border:0;border-radius:0;margin:0}
+  .projection-tools{display:flex;justify-content:flex-end;margin-block-end:var(--space-2)}
   h1 { font-size: clamp(2rem, 4vw, 4rem); overflow-wrap: anywhere; margin-block: 0 var(--space-4); }
   .projection-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: var(--space-4); }
-  img { display: block; inline-size: min(100%, 36rem); margin-inline: auto; background: white; image-rendering: pixelated; }
+  .qr-card{background:#fff;padding:clamp(.5rem,2vw,1.5rem);border-radius:var(--radius-lg);box-shadow:var(--shadow);inline-size:min(100%,36rem);margin-inline:auto}
+  img { display: block; inline-size: 100%; margin-inline: auto; background: white; image-rendering: pixelated; }
   .projector-details { min-inline-size: 0; font-size: clamp(1.2rem, 2.4vw, 2.5rem); }
   .projector-details p { margin-block: var(--space-2); }
   .code, .timer { display: block; line-height: 1.1; font-variant-numeric: tabular-nums; }
-  .code { font-size: clamp(2.7rem, 7vw, 7rem); letter-spacing: .045em; }
-  .timer { font-size: clamp(2.5rem, 6vw, 5rem); }
+  .code { font-size: clamp(1.8rem, 6vw, 6rem); letter-spacing: .09em; overflow-wrap:anywhere; }
+  .timer { inline-size:clamp(7rem,15vw,13rem);margin-inline:auto; }
   a { overflow-wrap: anywhere; }
   .roster ul { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); padding: 0; list-style: none; }
-  .roster li { font-size: clamp(1.5rem, 3vw, 2.75rem); font-weight: 650; padding: var(--space-2) var(--space-4); background: var(--success-soft); color: var(--success); border-radius: var(--radius); overflow-wrap: anywhere; max-inline-size: 100%; animation: appear 280ms ease-out; }
+  .roster li { font-size: clamp(1.2rem, 2.5vw, 2.75rem); font-weight: 650; padding: var(--space-2) var(--space-4); background: var(--success-soft); color: var(--success); border-radius: var(--radius-pill); overflow-wrap: anywhere; max-inline-size: 100%; animation: appear var(--duration-normal) var(--easing); }
+  .roster h2{font-size:clamp(1.5rem,3vw,2.5rem)}
+  .live-count{display:inline-block;padding:0 var(--space-2);background:var(--success-soft);color:var(--success);border-radius:var(--radius-pill)}
   @keyframes appear { from { opacity: 0; transform: scale(.9); } to { opacity: 1; transform: scale(1); } }
   @media (prefers-reduced-motion: reduce) { .roster li { animation: none; } }
-  @media (max-width: 46rem) { .projection-layout { grid-template-columns: 1fr; } img { inline-size: min(100%, 21rem); } }
+  @media (max-width: 46rem) { .projection-layout { grid-template-columns: minmax(0,1fr); } .qr-card { inline-size: min(100%, 21rem); } }
 </style>

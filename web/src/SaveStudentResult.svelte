@@ -4,6 +4,7 @@
   import {language,messages} from './preferences.js';
   import ErrorMessage from './ErrorMessage.svelte';
   import StudentAuthForm from './StudentAuthForm.svelte';
+  import Button from './lib/ui/Button.svelte';
   /** @type {{code: string, expanded?: boolean}} */
   let {code,expanded=false} = $props();
   let copy = $derived(messages[$language]);
@@ -29,12 +30,12 @@
     <p>{copy.saveResultPrompt}</p>
     <ErrorMessage code={error}/>
     {#if account}
-      <button disabled={busy} onclick={link}>{copy.saveResult}</button>
+      <Button loading={busy} onclick={link}>{copy.saveResult}</Button>
     {:else if open}
       <StudentAuthForm {code} initial="register" onDone={() => {saved=true;account=true;}}/>
     {:else}
-      <button onclick={() => open=true}>{copy.saveResult}</button>
+      <Button onclick={() => open=true}>{copy.saveResult}</Button>
     {/if}
   {/if}
 </aside>
-<style>.notice{margin-block-start:var(--space-3);border:1px solid var(--border)}.notice p{margin-block-start:0}</style>
+<style>.notice{margin-block-start:var(--space-4);border:1px solid var(--border);border-radius:var(--radius-lg);padding:var(--space-3);background:var(--surface-muted)}.notice p{margin-block-start:0}.notice :global(button){min-block-size:3rem;max-inline-size:100%}</style>

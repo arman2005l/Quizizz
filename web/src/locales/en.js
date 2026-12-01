@@ -1,4 +1,12 @@
 export default {
+  studentDetails: 'Your details', examRules: 'Before you begin', answerQuestions: 'Answer questions', reviewAnswers: 'Review answers',
+  nameRequired: 'Please enter your name.', studentIdHint: 'If your teacher requires one.', timeRemaining: 'Time remaining',
+  answered: 'Answered', reviewHint: 'Check your answers before submitting.', reviewLocked: 'Previous questions are locked for this exam.',
+  resultsCountdown: 'Time until results', resultsSoon: 'Checking for your results…', waitingReassurance: 'You can relax. We have received your submission.',
+  scoreHigh: 'Great work!', scoreMid: 'Good effort!', scoreLow: 'Keep practicing!',
+  scoreHighHint: 'You did really well. Keep it up!', scoreMidHint: 'Review the answers below and keep learning.', scoreLowHint: 'Every quiz is a chance to learn. Try again next time.',
+  fullscreen: 'Full screen', exitFullscreen: 'Exit full screen', fullscreenUnavailable: 'Full screen is unavailable in this browser.',
+  retrySave: 'Retry saving', answerSaveError: 'Answer not saved', noBackHint: 'You cannot return to previous questions in this exam.',
   howItWorks: 'How it works', showQR: 'Share the QR code', seeResults: 'See results',
   stepCreate: 'Prepare your questions in minutes.', stepQR: 'Students scan and join on their phones.', stepResults: 'Review scores and see how the class did.',
   features: 'Everything you need for a quiz', featureTimers: 'Flexible timers', featureShuffle: 'Shuffle questions and choices', featureLive: 'Live teacher panel', featureResults: 'Results and analytics',
