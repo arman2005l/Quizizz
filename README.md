@@ -184,44 +184,19 @@ Student endpoints: `POST /api/student/auth/register`, `POST /api/student/auth/lo
 | Environment variable | Default |
 | --- | --- |
 | `DATABASE_URL` | Required |
-| `ADDR` | `:8080`; bind to loopback behind Caddy |
-| `COOKIE_SECURE` | `true`; keep enabled behind HTTPS |
+| `ADDR` | `127.0.0.1:8080`; bind to loopback behind Caddy |
+| `APP_ENV` | `development`; use `production` on the VPS |
+| `PUBLIC_URL` | Required in production; public HTTPS origin |
+| `COOKIE_SECURE` | `true` in production, `false` in development |
 | `SESSION_TTL` | `720h` |
 | `TEMP_OWNER_TTL` | `24h` |
 | `LOG_LEVEL` | `info` |
 
-For an Ubuntu VPS, install PostgreSQL and Caddy using apt, create the database
-as above, and run the migrations before starting the service. Copy the built
-binary to `/usr/local/bin/quickquiz`, create a dedicated `quickquiz` system
-user, and put `DATABASE_URL` and `ADDR=127.0.0.1:8080` in
-`/etc/quickquiz.env` (root-owned, mode `0600`). Use this systemd unit:
-
-```ini
-[Unit]
-Description=Quick Quiz
-After=network.target postgresql.service
-
-[Service]
-User=quickquiz
-EnvironmentFile=/etc/quickquiz.env
-ExecStart=/usr/local/bin/quickquiz
-Restart=on-failure
-
-[Install]
-WantedBy=multi-user.target
-```
-
-Save it as `/etc/systemd/system/quickquiz.service`, run
-`sudo systemctl daemon-reload` and `sudo systemctl enable --now quickquiz`.
-Configure Caddy with your domain, then reload it:
-
-```caddyfile
-quiz.example.com {
-    reverse_proxy 127.0.0.1:8080 {
-        flush_interval -1
-    }
-}
-```
+For Ubuntu VPS deployment, follow [DEPLOY.md](DEPLOY.md). The complete deployment
+kit in `deploy/` includes systemd services, Caddy configuration, installation,
+release updates, rollback and backup/restore. See `.env.example` for all configuration.
+`make release` builds a static versioned Linux amd64 executable at `dist/quiz`.
+Migrations are embedded in the same executable.
 
 The projector receives live updates through the owner-authenticated SSE endpoint
 `GET /api/teacher/exams/{id}/events`. Each connection starts with a snapshot;
@@ -230,14 +205,8 @@ automatically and the projector polls the snapshot endpoint while disconnected.
 Keep proxy buffering disabled (`flush_interval -1`) so events and heartbeats
 reach browsers immediately. The hub is in memory and requires a single server instance.
 
-Check `/healthz` through Caddy. For a periodic database backup, run the
-following from a scheduled job with `DATABASE_URL` set and a private, writable
-backup directory:
-
-```sh
-umask 077
-pg_dump --dbname="$DATABASE_URL" --format=custom --file="/var/backups/quickquiz/$(date -u +%Y%m%dT%H%M%SZ).dump"
-```
+Check `/healthz` (process) and `/readyz` (database) through Caddy.
+See the deployment guide for nightly backups and restore procedures.
 
 ## Phase 3 student flow
 

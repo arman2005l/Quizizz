@@ -112,7 +112,7 @@ func (api *quizAPI) questionCount(r *http.Request, s store.StudentState) int {
 	return len(qs)
 }
 func (api *quizAPI) join(w http.ResponseWriter, r *http.Request) {
-	if !api.studentLimit.allow("join:"+clientKey(r), 600, api.now()) {
+	if !api.studentLimit.allow("join:"+clientKey(r), api.auth.rates.Join, api.now()) {
 		problem(w, 429, "try_again")
 		return
 	}
@@ -141,11 +141,11 @@ func (api *quizAPI) join(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: studentCookie(code), Value: store.TokenCookieValue(token), Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https", MaxAge: 86400})
+	http.SetCookie(w, &http.Cookie{Name: studentCookie(code), Value: store.TokenCookieValue(token), Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: api.auth.secure || r.TLS != nil, MaxAge: int(api.auth.participantTTL / time.Second)})
 	writeJSON(w, 201, map[string]any{"title": state.Title, "server_time": api.now().UTC(), "allow_back": state.AllowBack, "require_student_id": state.RequireStudentID})
 }
 func (api *quizAPI) studentStart(w http.ResponseWriter, r *http.Request) {
-	if !api.studentLimit.allow("start:"+clientKey(r), 300, api.now()) {
+	if !api.studentLimit.allow("start:"+clientKey(r), api.auth.rates.Start, api.now()) {
 		problem(w, 429, "try_again")
 		return
 	}
@@ -160,7 +160,7 @@ func (api *quizAPI) studentStart(w http.ResponseWriter, r *http.Request) {
 }
 func (api *quizAPI) studentAnswer(w http.ResponseWriter, r *http.Request) {
 	token, _ := api.token(r, strings.ToUpper(r.PathValue("code")))
-	if !api.studentLimit.allow("answer:"+store.TokenCookieValue(token), 180, api.now()) {
+	if !api.studentLimit.allow("answer:"+store.TokenCookieValue(token), api.auth.rates.Answer, api.now()) {
 		problem(w, 429, "try_again")
 		return
 	}

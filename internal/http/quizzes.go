@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io"
 	"mime"
-	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -27,7 +26,7 @@ type quizAPI struct {
 }
 
 func newQuizAPI(auth *Auth, quizzes *store.Quizzes) *quizAPI {
-	return &quizAPI{auth: auth, store: quizzes, now: time.Now, students: quizzes.Students()}
+	return &quizAPI{auth: auth, store: quizzes, now: time.Now, students: quizzes.Students(), limiter: resolveLimiter{perPeer: auth.rates.Resolve, maximum: auth.rates.ResolveTotal}}
 }
 
 type quizHandler func(http.ResponseWriter, *http.Request, store.QuizOwner, int64, int64)
@@ -313,10 +312,7 @@ func (api *quizAPI) participants(w http.ResponseWriter, r *http.Request, owner s
 }
 
 func (api *quizAPI) resolve(w http.ResponseWriter, r *http.Request) {
-	peer, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		peer = r.RemoteAddr
-	}
+	peer := clientKey(r)
 	if !api.limiter.allow(peer, api.now()) {
 		w.Header().Set("Retry-After", "60")
 		problem(w, http.StatusTooManyRequests, "try_again")
@@ -327,10 +323,11 @@ func (api *quizAPI) resolve(w http.ResponseWriter, r *http.Request) {
 }
 
 type resolveLimiter struct {
-	mu     sync.Mutex
-	window int64
-	peers  map[string]int
-	total  int
+	perPeer, maximum int
+	mu               sync.Mutex
+	window           int64
+	peers            map[string]int
+	total            int
 }
 
 func (limit *resolveLimiter) allow(peer string, now time.Time) bool {
@@ -340,7 +337,14 @@ func (limit *resolveLimiter) allow(peer string, now time.Time) bool {
 	if limit.peers == nil || minute != limit.window {
 		limit.window, limit.total, limit.peers = minute, 0, make(map[string]int)
 	}
-	if limit.total >= 1800 || limit.peers[peer] >= 120 {
+	perPeer, maximum := limit.perPeer, limit.maximum
+	if perPeer == 0 {
+		perPeer = 120
+	}
+	if maximum == 0 {
+		maximum = 1800
+	}
+	if limit.total >= maximum || limit.peers[peer] >= perPeer {
 		return false
 	}
 	limit.total++

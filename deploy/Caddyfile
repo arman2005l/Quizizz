@@ -1,0 +1,17 @@
+{$QUIZ_DOMAIN} {
+    header Strict-Transport-Security "max-age=31536000"
+    log {
+        output stdout
+        format json
+    }
+    @events path /api/teacher/exams/*/events
+    handle @events {
+        reverse_proxy 127.0.0.1:8080 {
+            flush_interval -1
+        }
+    }
+    handle {
+        encode zstd gzip
+        reverse_proxy 127.0.0.1:8080
+    }
+}

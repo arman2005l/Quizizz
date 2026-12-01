@@ -23,7 +23,8 @@
   let snapshotVersion = 0;
   let now = $state(performance.now());
   let remaining = $derived(Math.max(0, Math.ceil((deadline - now) / 1000)));
-  let joinUrl = $derived(exam ? new URL('/j/' + exam.join_code, location.origin).href : '');
+  let publicURL=$state(location.origin);
+  let joinUrl = $derived(exam ? new URL('/j/' + exam.join_code, publicURL).href : '');
   let qrImage = $derived.by(() => {
     if (!joinUrl) return '';
     const qr = qrcode(0, 'M');
@@ -64,6 +65,7 @@
   async function release() { pending = true; try { await api(path + '/release', 'POST'); await load(false); } catch (failure) { error = errorCode(failure); } finally { pending = false; } }
 
   onMount(() => {
+    void api('/config').then(data=>{if(data.public_url)publicURL=data.public_url}).catch(()=>{});
     void load(false);
     const source = typeof EventSource === 'undefined' ? null : new EventSource('/api/teacher/exams/' + examId + '/events');
     if (source) {

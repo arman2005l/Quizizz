@@ -42,10 +42,17 @@ type Auth struct {
 	sessionTTL, tempTTL time.Duration
 	passwordSlots       chan struct{}
 	credentialLimit     studentRateLimiter
+	rates               RateLimits
+	participantTTL      time.Duration
 }
+type RateLimits struct{ Join, Start, Answer, Credential, Resolve, ResolveTotal int }
 
 func NewAuth(s AuthStore, log *slog.Logger, secure bool, sessionTTL, tempTTL time.Duration) *Auth {
-	return &Auth{store: s, log: log, secure: secure, sessionTTL: sessionTTL, tempTTL: tempTTL, passwordSlots: make(chan struct{}, 2)}
+	return &Auth{store: s, log: log, secure: secure, sessionTTL: sessionTTL, tempTTL: tempTTL, passwordSlots: make(chan struct{}, 2), rates: RateLimits{600, 300, 180, 20, 120, 1800}, participantTTL: 24 * time.Hour}
+}
+func (a *Auth) ConfigureLimits(rates RateLimits, participantTTL time.Duration) {
+	a.rates = rates
+	a.participantTTL = participantTTL
 }
 
 type OwnerKind string
@@ -160,7 +167,7 @@ func (a *Auth) Routes(quizzes ...*store.Quizzes) http.Handler {
 func (a *Auth) credentials(register bool, studentRole ...bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		isStudent := len(studentRole) > 0 && studentRole[0]
-		if !a.credentialLimit.allow(clientKey(r), 20, time.Now()) {
+		if !a.credentialLimit.allow(clientKey(r), a.rates.Credential, time.Now()) {
 			w.Header().Set("Retry-After", "60")
 			problem(w, http.StatusTooManyRequests, "try_again")
 			return
