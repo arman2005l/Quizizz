@@ -1,4 +1,6 @@
 <script>
+  import Skeleton from './lib/ui/Skeleton.svelte';
+  import EmptyState from './lib/ui/EmptyState.svelte';
   import {onMount} from 'svelte';
   import {api,errorCode} from './api.js';
   import {language,messages,formatDate,formatNumber} from './preferences.js';
@@ -33,7 +35,7 @@
 <section class="panel student-account">
   <h1>{account ? copy.myResults : copy.studentAccount}</h1>
   <ErrorMessage code={error}/>
-  {#if busy}<p role="status">{copy.waiting}</p>{/if}
+  {#if busy}<Skeleton label={copy.waiting}/>{/if}
   {#if account}
     <div class="row">
       <button disabled={busy} onclick={() => run(async () => {await api('/student/auth/logout','POST');selected=undefined;results=[];await refresh();})}>{copy.logout}</button>
@@ -58,7 +60,7 @@
           </li>
         {/each}
       </ul>
-    {:else if !busy}<p>{copy.noSavedResults}</p>{/if}
+    {:else if !busy}<EmptyState title={copy.noSavedResults}/>{/if}
   {:else if !busy}
     <StudentAuthForm onDone={() => {void run(refresh);}}/>
   {/if}

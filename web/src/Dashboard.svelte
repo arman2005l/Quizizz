@@ -1,4 +1,6 @@
 <script>
+  import Skeleton from './lib/ui/Skeleton.svelte';
+  import EmptyState from './lib/ui/EmptyState.svelte';
   import {onMount} from 'svelte';
   import {api, errorCode} from './api.js';
   import ErrorMessage from './ErrorMessage.svelte';
@@ -80,7 +82,7 @@
 <section class="panel">
   <h2>{copy.quizzes}</h2>
   <ErrorMessage code={error} />
-  {#if pending}<p role="status">{copy.waiting}</p>{/if}
+  {#if pending}<Skeleton label={copy.waiting}/>{/if}
   {#if account}
     <div class="row">
       <label class="grow">{copy.classes}
@@ -105,7 +107,7 @@
     <button class="primary" disabled={pending || !title.trim()}>{copy.createQuiz}</button>
   </form>
   {#if loaded && !quizzes.length}
-    <p class="muted">{copy.noQuizzes}</p>
+    <EmptyState title={copy.noQuizzes}/>
   {:else if quizzes.length}
     <ul class="tile-list">
       {#each quizzes as quiz (quiz.id)}

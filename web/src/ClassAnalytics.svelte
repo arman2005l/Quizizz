@@ -1,4 +1,5 @@
 <script>
+  import Skeleton from './lib/ui/Skeleton.svelte';
   import {onMount} from 'svelte';
   import {api,errorCode} from './api.js';
   import {language,messages,formatDate,formatNumber} from './preferences.js';
@@ -53,7 +54,7 @@
 </script>
 
 <a class="back-link" href="/">{copy.backToQuizzes}</a>
-{#if pending}<p role="status">{copy.waiting}</p>{/if}
+{#if pending}<Skeleton label={copy.waiting}/>{/if}
 <ErrorMessage code={error}/>
 {#if data}
   <h1 dir="auto">{data.class.name} · {copy.classAnalytics}</h1>

@@ -1,4 +1,4 @@
-import { writable } from 'svelte/store';
+import { writable, readable } from 'svelte/store';
 import en from './locales/en.js';
 import fa from './locales/fa.js';
 
@@ -49,6 +49,12 @@ export const theme = preference('qq-theme', ['system', 'light', 'dark'], 'system
   applyTheme();
 });
 systemTheme.addEventListener('change', applyTheme);
+export const effectiveTheme = readable(document.documentElement.dataset.theme, (set) => {
+  const update = () => set(document.documentElement.dataset.theme ?? 'light');
+  const unsubscribe = theme.subscribe(update);
+  systemTheme.addEventListener('change', update);
+  return () => { unsubscribe(); systemTheme.removeEventListener('change', update); };
+});
 
 /** @param {number} value @param {keyof typeof messages} lang */
 export function formatNumber(value, lang) {

@@ -1,4 +1,8 @@
 export default {
+  howItWorks: 'How it works', showQR: 'Share the QR code', seeResults: 'See results',
+  stepCreate: 'Prepare your questions in minutes.', stepQR: 'Students scan and join on their phones.', stepResults: 'Review scores and see how the class did.',
+  features: 'Everything you need for a quiz', featureTimers: 'Flexible timers', featureShuffle: 'Shuffle questions and choices', featureLive: 'Live teacher panel', featureResults: 'Results and analytics',
+  developer: 'Developer', contact: 'Contact', home: 'Home', missingPage: 'Page not found', missingDescription: 'Let’s get you back to Quick Quiz.',
   classAnalytics: 'Class analytics', classOverview: 'Overview', classTrend: 'Exam trend', classStudents: 'Students',
   examsHeld: 'Exams held', averageParticipation: 'Average participation', overallAverage: 'Overall average',
   examDate: 'Exam date', matchBasis: 'Match basis', examsTaken: 'Exams taken', examsMissed: 'Exams missed',

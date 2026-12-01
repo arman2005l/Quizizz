@@ -1,4 +1,5 @@
 <script>
+  import Skeleton from './lib/ui/Skeleton.svelte';
  import {onMount} from 'svelte'; import {api,errorCode} from './api.js'; import {language,messages,formatNumber} from './preferences.js'; import ErrorMessage from './ErrorMessage.svelte'; import ResultReview from './ResultReview.svelte'; import SaveStudentResult from './SaveStudentResult.svelte';
  let keepResult=$state(false);
  let {code}=$props(); let copy=$derived(messages[$language]); let screen=$state('loading'); let error=$state(''); let exam=$state(); let examState=$state(); let result=$state(); let serverOffset=$state(0);
@@ -16,7 +17,7 @@
  onMount(()=>{void load();pollTimer=setInterval(()=>{if(screen==='waiting')void load()},3500+Math.random()*1500);return()=>clearInterval(pollTimer)});
 </script>
 <section class="panel student" dir="auto"><h1>{copy.joinExam}</h1><ErrorMessage code={error}/>
- {#if screen==='loading'}<p>{copy.waiting}</p>
+ {#if screen==='loading'}<Skeleton label={copy.waiting}/>
  {:else if screen==='form'}<form onsubmit={(e)=>{e.preventDefault();void join()}}><label>{copy.firstName}<input bind:value={first} required maxlength="80"/></label><label>{copy.lastName}<input bind:value={last} required maxlength="80"/></label><label>{copy.studentId}<input bind:value={student}/></label><label class="optional"><input type="checkbox" bind:checked={keepResult}/>{copy.optionalAccount}</label><button class="primary">{copy.join}</button></form><p><a href="/student">{copy.myResults}</a></p>
  {:else if screen==='rules'}<div><h2 dir="auto">{examState?.title}</h2><p>{formatNumber(examState?.question_count??0,$language)} {copy.questions} · {formatNumber(Math.ceil((examState?.duration_sec??0)/60),$language)} {copy.minutes}</p><p>{copy.rulesText}</p>{#if examState?.description}<div class="description-card" dir="auto">{examState.description}</div>{/if}<button class="primary" onclick={start}>{copy.startExam}</button></div>
  {:else if screen==='question'}{#if questions[index]}<p class="progress">{formatNumber(index+1,$language)} / {formatNumber(questions.length,$language)} <bdi dir="ltr">{Math.floor(remaining/60)}:{String(remaining%60).padStart(2,'0')}</bdi></p><h2 dir="auto">{questions[index].prompt}</h2><div class="options">{#each questions[index].options as option}<button class:selected={answers[questions[index].id]===option.id} onclick={()=>choose(option)} dir="auto">{option.text}</button>{/each}</div><p class="hint">{saving[questions[index].id]==='saving'?copy.saving:saving[questions[index].id]==='saved'?copy.answerSaved:saving[questions[index].id]==='failed'?copy.saveFailed:''}</p><div class="actions">{#if examState.allow_back}<button disabled={index===0} onclick={()=>index--}>{copy.previous}</button>{/if}{#if index<questions.length-1}<button onclick={()=>index++}>{copy.next}</button>{:else}<button class="primary" onclick={submit}>{copy.submit}</button>{/if}</div>{/if}

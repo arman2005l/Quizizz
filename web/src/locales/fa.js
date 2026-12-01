@@ -1,4 +1,8 @@
 export default {
+  howItWorks: 'چطور کار می‌کند؟', showQR: 'نمایش کد QR', seeResults: 'مشاهدهٔ نتایج',
+  stepCreate: 'سؤال‌هایتان را در چند دقیقه آماده کنید.', stepQR: 'دانش‌آموزان با گوشی خود وارد آزمون می‌شوند.', stepResults: 'نمره‌ها و عملکرد کلاس را بررسی کنید.',
+  features: 'همهٔ ابزارهای لازم برای آزمون', featureTimers: 'زمان‌بندی انعطاف‌پذیر', featureShuffle: 'ترتیب تصادفی سؤال‌ها و گزینه‌ها', featureLive: 'پنل زندهٔ معلم', featureResults: 'نتایج و تحلیل',
+  developer: 'توسعه‌دهنده', contact: 'تماس', home: 'خانه', missingPage: 'صفحه پیدا نشد', missingDescription: 'به آزمون سریع برگردید.',
   classAnalytics: 'تحلیل کلاس', classOverview: 'نمای کلی', classTrend: 'روند آزمون‌ها', classStudents: 'دانش‌آموزان',
   examsHeld: 'آزمون‌های برگزارشده', averageParticipation: 'میانگین مشارکت', overallAverage: 'میانگین کل',
   examDate: 'تاریخ آزمون', matchBasis: 'مبنای تطبیق', examsTaken: 'آزمون‌های شرکت‌کرده', examsMissed: 'آزمون‌های غایب',

@@ -1,4 +1,6 @@
 <script>
+  import Skeleton from './lib/ui/Skeleton.svelte';
+  import EmptyState from './lib/ui/EmptyState.svelte';
   import {onMount} from 'svelte';
   import {api, errorCode} from './api.js';
   import {language, messages, formatNumber} from './preferences.js';
@@ -175,11 +177,11 @@
         <div class="histogram" role="group" aria-label={copy.distribution}>{#each analytics.distribution as count,index}<div class="bucket"><strong>{number(count)}</strong><div class="bar-track"><div class="bar" style:height={(count/histogramMax*100)+'%'}></div></div><span>{number(index*10)}–{number((index+1)*10)}</span></div>{/each}</div>
         <h2>{copy.questionAnalysis}</h2>
         {#each analytics.questions as question,index (question.question_id)}<details><summary><span dir="auto">{number(index+1)}. {question.text}</span><strong>{percentage(question.correct_percent)} {copy.correct}</strong><div class="question-track"><div style:width={question.correct_percent+'%'}></div></div></summary><div class="breakdown"><p>{copy.unanswered}: {percentage(question.unanswered_percent)}</p>{#each question.options as option}<div class="option-row"><span dir="auto">{option.text}</span><strong>{number(option.count)} · {percentage(option.count/finalized*100)}</strong></div><div class="question-track option-track"><div style:width={(option.count/finalized*100)+'%'}></div></div>{/each}</div></details>{/each}
-      {:else if analytics}<p class="empty">{copy.noAnalytics}</p>{:else if !analyticsError}<p role="status">{copy.waiting}</p>{/if}
+      {:else if analytics}<EmptyState title={copy.noAnalytics}/>{:else if !analyticsError}<Skeleton label={copy.waiting}/>{/if}
     </section>
   {/if}
   <div class="row danger-zone"><button class="danger" disabled={pending} onclick={() => action(endpoint,copy.confirmDeleteExam,'DELETE','/quizzes/'+quizId)}>{copy.deleteExam}</button>{#if instant}<button class="danger" disabled={pending} onclick={() => action('/auth/instant/exit',copy.confirmClear,'POST','/')}>{copy.exit}</button>{/if}</div>
-{:else if !error}<p role="status">{copy.waiting}</p>{:else}<button onclick={refresh}>{copy.refresh}</button>{/if}
+{:else if !error}<Skeleton label={copy.waiting}/>{:else}<button onclick={refresh}>{copy.refresh}</button>{/if}
 
 <style>
   .exam-header, .content { margin-block: var(--space-3); min-inline-size: 0; }

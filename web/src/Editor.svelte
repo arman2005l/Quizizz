@@ -1,4 +1,5 @@
 <script>
+  import Skeleton from './lib/ui/Skeleton.svelte';
   import {onMount} from 'svelte';
   import {api, errorCode} from './api.js';
   import ErrorMessage from './ErrorMessage.svelte';
@@ -172,7 +173,7 @@
 
 <a class="back-link" href="/">{copy.backToQuizzes}</a>
 <ErrorMessage code={error} />
-{#if !quiz && busy}<p role="status">{copy.waiting}</p>{/if}
+{#if !quiz && busy}<Skeleton label={copy.waiting}/>{/if}
 {#if quiz}
   <div class="row editor-header">
     <h1 class="grow" dir="auto">{quiz.title}</h1>

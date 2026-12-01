@@ -1,4 +1,5 @@
 <script>
+  import Skeleton from './lib/ui/Skeleton.svelte';
   import {onMount} from 'svelte';
   import qrcode from 'qrcode-generator';
   import {api, errorCode} from './api.js';
@@ -91,7 +92,7 @@
 <a class="back-link" href={'/quizzes/' + quizId + '/exams/' + examId}>{copy.backToExam}</a>
 <ErrorMessage code={error} />
 {#if !exam && pending}
-  <p role="status">{copy.waiting}</p>
+  <Skeleton label={copy.waiting}/>
 {:else if exam}
   <section class="panel projection">
     <h1 dir="auto">{exam.title}</h1>

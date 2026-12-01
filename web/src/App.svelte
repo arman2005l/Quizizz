@@ -1,6 +1,13 @@
 <script>
   import { onMount, tick } from 'svelte';
-  import { language, messages, theme } from './preferences.js';
+  import { language, messages, theme, effectiveTheme } from './preferences.js';
+  import SegmentedControl from './lib/ui/SegmentedControl.svelte';
+  import Button from './lib/ui/Button.svelte';
+  import Card from './lib/ui/Card.svelte';
+  import Skeleton from './lib/ui/Skeleton.svelte';
+  import EmptyState from './lib/ui/EmptyState.svelte';
+  import LandingDetails from './LandingDetails.svelte';
+  import developer from './config/developer.js';
   import { api } from './api.js';
   import Dashboard from './Dashboard.svelte';
   import Editor from './Editor.svelte';
@@ -11,6 +18,8 @@
   import ClassAnalytics from './ClassAnalytics.svelte';
 
   const joinRoute = location.pathname.match(/^\/j\/([^/]+)$/);
+  const homeRoute = location.pathname === '/';
+  const developerRoute = /^\/developer\/?$/.test(location.pathname);
   const studentRoute = /^\/student(?:\/results)?\/?$/.test(location.pathname);
   const classRoute = location.pathname.match(/^\/classes\/(\d+)\/?$/);
   const teacherRoute = location.pathname.match(/^\/quizzes\/(\d+)(?:\/exams\/(\d+)(?:\/(projector))?)?$/);
@@ -47,7 +56,7 @@
     finally { pending = false; }
   }
 
-  onMount(() => { if (!joinRoute && !teacherRoute && !studentRoute && !classRoute) void run(() => request('/owner', 'GET')); });
+  onMount(() => { if (homeRoute) void run(() => request('/owner', 'GET')); });
 
   /** @param {string} value */
   async function openAccount(value) {
@@ -70,28 +79,20 @@
 </script>
 
 <header>
-  <a class="brand" href={studentRoute || joinRoute ? '/student' : '/'}>{copy.brand}</a>
+  <a class="brand" href={studentRoute || joinRoute ? '/student' : '/'}>
+    <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="var(--primary)"/><path d="M9 18l6 6 12-13" fill="none" stroke="var(--on-primary)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="27" cy="27" r="4" fill="#44d697"/></svg>
+    {copy.brand}
+  </a>
   <div class="preferences">
-    <label>
-      <span>{copy.language}</span>
-      <select value={$language} onchange={(event) => language.set(event.currentTarget.value)}>
-        <option value="en" lang="en" dir="ltr">{messages.en.languageName}</option>
-        <option value="fa" lang="fa" dir="rtl">{messages.fa.languageName}</option>
-      </select>
-    </label>
-    <label>
-      <span>{copy.theme}</span>
-      <select value={$theme} onchange={(event) => theme.set(event.currentTarget.value)}>
-        <option value="system">{copy.systemTheme}</option>
-        <option value="light">{copy.lightTheme}</option>
-        <option value="dark">{copy.darkTheme}</option>
-      </select>
-    </label>
+    <SegmentedControl label={copy.language} value={$language} options={[{value:'fa',label:messages.fa.languageName,text:'فا'},{value:'en',label:messages.en.languageName,text:'EN'}]} onchange={language.set}/>
+    <SegmentedControl label={copy.theme} value={$effectiveTheme ?? 'light'} options={[{value:'light',label:copy.lightTheme,text:'☀'},{value:'dark',label:copy.darkTheme,text:'☾'}]} onchange={theme.set}/>
   </div>
 </header>
 
 <main>
-  {#if joinRoute}
+  {#if developerRoute}
+    <section class="profile"><Card><p class="eyebrow">{copy.developer}</p><h1>{developer.name[$language]}</h1><p>{developer.about[$language]}</p><p>{copy.contact}: <a href={'mailto:'+developer.email} dir="ltr">{developer.email}</a></p><a href="/">{copy.home}</a></Card></section>
+  {:else if joinRoute}
     <Join code={readCode(joinRoute[1])} />
   {:else if studentRoute}
     <StudentAccount />
@@ -105,7 +106,7 @@
     {/if}
   {:else if teacherRoute}
     <Editor id={teacherRoute[1]} />
-  {:else}
+  {:else if homeRoute}
   <section class:landing={owner === 'anonymous'} class:owner-panel={owner !== 'anonymous'} aria-label={copy.brand}>
     {#if owner === 'anonymous'}
     <p class="eyebrow">{copy.eyebrow}</p>
@@ -153,7 +154,7 @@
       {:else}
         <div class="actions">
           {#if owner === 'anonymous'}
-            <button class="primary" disabled={pending} onclick={() => run(() => request('/auth/instant', 'POST'))}>{copy.instant}</button>
+            <Button variant="primary" loading={pending} onclick={() => run(() => request('/auth/instant', 'POST'))}>{copy.instant}</Button>
           {:else}
             <button disabled={pending} onclick={() => run(async () => {
               if (!confirm(copy.confirmClear)) return;
@@ -161,18 +162,25 @@
               owner = 'anonymous';
             })}>{copy.exit}</button>
           {/if}
-          <button disabled={pending} onclick={() => { saveCurrentWork = owner === 'instant'; openAccount('login'); }}>{copy.account}</button>
+          <Button disabled={pending} onclick={() => { saveCurrentWork = owner === 'instant'; openAccount('login'); }}>{copy.account}</Button>
         </div>
       {/if}
     {/if}
-    {#if pending}<p class="hint" role="status">{copy.waiting}</p>{/if}
+    {#if pending}<Skeleton label={copy.waiting}/>{/if}
     {#if error}<p class="error" role="alert">{Object.hasOwn(copy.errors, error) ? copy.errors[/** @type {keyof typeof copy.errors} */ (error)] : copy.errors.internal_error}</p>{/if}
   </section>
   {#if owner !== 'anonymous'}
     {#key owner}<Dashboard account={owner === 'teacher'} />{/key}
+  {:else if !action}
+    <LandingDetails/>
   {/if}
+  {:else}
+    <section class="profile"><Card><EmptyState title={copy.missingPage}><strong class="not-found">404</strong><p>{copy.missingDescription}</p><a href="/">{copy.home}</a></EmptyState></Card></section>
   {/if}
 </main>
+{#if homeRoute || developerRoute || (!joinRoute && !studentRoute && !teacherRoute && !classRoute)}
+  <footer><span>{copy.brand}</span><a href="/developer">{copy.developer}</a></footer>
+{/if}
 
 <style>
   header {
@@ -185,21 +193,25 @@
     margin-inline: auto;
     padding: var(--space-4);
   }
-  .brand { color: var(--primary); font-weight: 750; text-decoration: none; }
+  .brand { display:flex; align-items:center; gap:var(--space-2); color: var(--text); font-weight: 750; text-decoration: none; }
   .preferences, .actions { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); }
-  .preferences label { font-size: .875rem; }
+  .preferences { flex-wrap:nowrap; }
   main { max-inline-size: 80rem; margin-inline: auto; padding: clamp(1rem, 4vw, 3rem) var(--space-4); }
   .landing {
-    max-inline-size: 44rem;
+    max-inline-size: 68rem;
     margin-inline: auto;
     padding: clamp(1.25rem, 5vw, 4rem);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
-    background: var(--surface);
+    background: var(--accent-gradient);
     box-shadow: var(--shadow);
   }
   .owner-panel { margin-block-end: var(--space-4); }
-  h1 { margin-block: var(--space-3); font-size: clamp(2rem, 6vw, 3.75rem); line-height: 1.2; }
+  h1 { margin-block: var(--space-3); font-size: var(--font-hero); line-height: 1.2; }
+  .profile { max-inline-size: 42rem; margin-inline:auto; }
+  .not-found { font-size:var(--font-hero); color:var(--primary); }
+  footer { max-inline-size:68rem; margin-inline:auto; padding:var(--space-4); border-block-start:1px solid var(--border); display:flex; justify-content:space-between; color:var(--muted); font-size:var(--font-sm); }
+  @media(max-width:420px) { header { padding:var(--space-2); gap:var(--space-1); flex-wrap:nowrap; } .brand {font-size:var(--font-sm); gap:var(--space-1);} .brand svg {width:28px;height:28px;} .preferences {gap:var(--space-1);} }
   .eyebrow { color: var(--primary); font-size: .875rem; font-weight: 750; margin: 0; }
   .intro { color: var(--muted); margin-block: 0 var(--space-5); }
   label, form { display: grid; gap: var(--space-1); }
