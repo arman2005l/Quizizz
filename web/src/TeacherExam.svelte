@@ -1,6 +1,12 @@
 <script>
   import Skeleton from './lib/ui/Skeleton.svelte';
   import EmptyState from './lib/ui/EmptyState.svelte';
+  import RingGauge from './lib/charts/RingGauge.svelte';
+  import DonutChart from './lib/charts/DonutChart.svelte';
+  import ColumnChart from './lib/charts/ColumnChart.svelte';
+  import BarList from './lib/charts/BarList.svelte';
+  import Badge from './lib/ui/Badge.svelte';
+  import Dialog from './lib/ui/Dialog.svelte';
   import {onMount} from 'svelte';
   import {api, errorCode} from './api.js';
   import {language, messages, formatNumber} from './preferences.js';
@@ -42,7 +48,6 @@
   const statuses = /** @type {const} */ (['not_started', 'in_progress', 'submitted', 'did_not_start']);
   const tabs = /** @type {const} */ (['live', 'resultsTab', 'analyticsTab']);
   const columns = /** @type {const} */ (['name', 'studentId', 'status', 'score', 'percent', 'submittedTime']);
-  const metrics = /** @type {const} */ (['average', 'median', 'max', 'min']);
   let counts = $derived(Object.fromEntries(statuses.map(status => [status, participants.filter(p => p.status === status).length])));
   let countdown = $derived(Math.max(0, Math.ceil((deadline - clock)/1000)));
   let filtered = $derived(participants.filter(p => (name(p) + ' ' + (p.student_id ?? '')).toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())));
@@ -54,7 +59,14 @@
     return descending ? -order : order;
   }));
   let finalized = $derived(analytics ? Object.values(analytics.counts).reduce((sum,count) => sum+count,0) : 0);
-  let histogramMax = $derived(Math.max(1,...(analytics?.distribution ?? [])));
+  let scored=$derived(participants.map(percent).filter(value=>value!==null));
+  let ranked=$derived([...participants].filter(p=>percent(p)!==null).sort((a,b)=>(percent(b)??0)-(percent(a)??0)));
+  let difficulty=$derived([...(analytics?.questions??[])].sort((a,b)=>a.correct_percent-b.correct_percent));
+  let breakdownOpen=$state(false);
+  /** @type {Analytics['questions'][number]|undefined} */
+  let selectedQuestion=$state();
+  /** @param {number} value */
+  function tone(value){return value>=80?'success':value>=50?'primary':value>=30?'warning':'error'}
 
   /** @param {Participant} p */
   function name(p) { return p.first_name + ' ' + p.last_name; }
@@ -143,18 +155,22 @@
     <div class="phase"><strong>{copy.phases[/** @type {keyof typeof copy.phases} */ (exam.phase)]}</strong>{#if exam.phase === 'open' || exam.phase === 'in_progress'}<span>{exam.phase === 'open' ? copy.timeToJoin : copy.timeToResults}: <bdi>{number(Math.floor(countdown/60))}:{new Intl.NumberFormat($language === 'fa' ? 'fa-IR-u-nu-arabext' : 'en-u-nu-latn',{minimumIntegerDigits:2}).format(countdown%60)}</bdi></span>{/if}</div>
     <div class="row controls"><a class="projector-link" href={page+'/projector'} target="_blank" rel="noopener">{copy.openProjector}</a><button disabled={pending || exam.phase !== 'open'} onclick={() => action(page+'/close',copy.confirmClose)}>{copy.closeEntry}</button><button disabled={pending || exam.phase === 'results_released'} onclick={() => action(page+'/release',copy.confirmRelease)}>{copy.releaseResults}</button></div>
   </section>
+  <section class="stat-grid" aria-label={copy.examManagement}>
+    <div class="stat"><span>{copy.totalParticipants}</span><strong>{number(participants.length)}</strong><Badge>{copy.statuses.in_progress}: {number(counts.in_progress)}</Badge></div>
+    <div class="stat"><span>{copy.finished}</span><strong>{number(counts.submitted+counts.did_not_start)}</strong><Badge tone="success">✓ {copy.statuses.submitted}: {number(counts.submitted)}</Badge></div>
+    <div class="stat"><span>{copy.metrics.average}</span>{#if scored.length}<RingGauge label={copy.metrics.average} value={scored.reduce((sum,value)=>sum+value,0)/scored.length}/>{:else}<strong>—</strong>{/if}</div>
+    <div class="stat"><span>{copy.metrics.max}</span><strong>{percentage(scored.length?Math.max(...scored):null)}</strong><Badge tone="success">↗ {copy.metrics.max}</Badge></div>
+    <div class="stat"><span>{copy.metrics.min}</span><strong>{percentage(scored.length?Math.min(...scored):null)}</strong><Badge tone="warning">↘ {copy.metrics.min}</Badge></div>
+  </section>
   <nav class="tabs" aria-label={copy.examManagement}>
     {#each tabs as item}<button class:active={tab === item} aria-pressed={tab === item} onclick={() => selectTab(item)}>{copy[item]}</button>{/each}
   </nav>
   {#if tab === 'live'}
     <section class="panel content">
-      <div class="stat-grid">
-        <div class="stat"><span>{copy.totalParticipants}</span><strong>{number(participants.length)}</strong></div>
-        {#each statuses as status}<div class="stat"><span>{copy.statuses[status]}</span><strong>{number(counts[status])}</strong></div>{/each}
-      </div>
+      <DonutChart label={copy.status} items={statuses.map((status,index)=>({label:copy.statuses[status],value:counts[status],tone:['muted','primary','success','warning'][index]}))}/>
       <label class="search">{copy.searchParticipants}<input type="search" bind:value={search} placeholder={copy.searchPlaceholder}/></label>
       {#each filtered as participant (participant.id)}
-        <div class="participant"><div class="grow"><strong dir="auto">{name(participant)}</strong>{#if participant.student_id}<div class="muted"><bdi>{participant.student_id}</bdi></div>{/if}<span class={'badge '+participant.status}>{copy.statuses[participant.status]}</span>{#if participant.status === 'in_progress'}<span class="progress-text">{copy.answeredOf.replace('{x}',number(participant.answered_count)).replace('{y}',number(questionCount))}</span>{/if}</div>
+        <div class="participant chart-enter"><div class="grow"><strong dir="auto">{name(participant)}</strong>{#if participant.student_id}<div class="muted"><bdi>{participant.student_id}</bdi></div>{/if}<span class={'badge '+participant.status}>{copy.statuses[participant.status]}</span><span class="progress-text">{copy.answeredOf.replace('{x}',number(participant.answered_count)).replace('{y}',number(questionCount))}</span><progress aria-label={copy.answeredOf.replace('{x}',number(participant.answered_count)).replace('{y}',number(questionCount))} value={participant.answered_count} max={Math.max(1,questionCount)}></progress></div>
           {#if exam.phase !== 'results_released' && (participant.status === 'not_started' || participant.status === 'in_progress')}<button class="danger" disabled={pending} onclick={() => action(endpoint+'/participants/'+participant.id+'/remove',copy.confirmFree.replace('{name}',name(participant)))}>{copy.freeParticipant}</button>{/if}
         </div>
       {:else}<p class="empty">{search ? copy.noMatches : copy.noParticipants}</p>{/each}
@@ -162,8 +178,8 @@
   {:else if tab === 'resultsTab'}
     <section class="panel content">
       <div class="row"><label class="grow search">{copy.searchParticipants}<input type="search" bind:value={search} placeholder={copy.searchPlaceholder}/></label><a class="projector-link" href={'/api'+endpoint+'/export.csv'} download>{copy.exportCSV}</a></div>
-      <div class="table-scroll" role="region" aria-label={copy.resultsTab}><table><thead><tr>{#each columns as column}<th aria-sort={sortKey === column ? descending ? 'descending' : 'ascending' : 'none'}><button onclick={() => sort(column)}>{copy[column]}{sortKey === column ? descending ? ' ↓' : ' ↑' : ''}</button></th>{/each}</tr></thead><tbody>
-        {#each sorted as participant (participant.id)}<tr><td dir="auto">{name(participant)}</td><td><bdi>{participant.student_id ?? '—'}</bdi></td><td><span class={'badge '+participant.status}>{copy.statuses[participant.status]}</span></td><td>{number(participant.score)}{#if participant.max_score !== null} / {number(participant.max_score)}{/if}</td><td>{percentage(percent(participant))}</td><td>{date(participant.submitted_at)}</td></tr>{/each}
+      <div class="table-scroll" role="region" aria-label={copy.resultsTab}><table><thead><tr><th>{copy.rank}</th>{#each columns as column}<th aria-sort={sortKey === column ? descending ? 'descending' : 'ascending' : 'none'}><button onclick={() => sort(column)}>{copy[column]}{sortKey === column ? descending ? ' ↓' : ' ↑' : ''}</button></th>{/each}</tr></thead><tbody>
+        {#each sorted as participant (participant.id)}{@const value=percent(participant)}<tr><td data-label={copy.rank}>{value===null?'—':number(ranked.findIndex(p=>(percent(p)??0)===value)+1)}</td><td data-label={copy.name}><bdi>{name(participant)}</bdi></td><td data-label={copy.studentId}><bdi>{participant.student_id ?? '—'}</bdi></td><td data-label={copy.status}><span class={'badge '+participant.status}>{copy.statuses[participant.status]}</span></td><td data-label={copy.score}>{number(participant.score)}{#if participant.max_score !== null} / {number(participant.max_score)}{/if}</td><td data-label={copy.percent}><Badge tone={value===null?'':tone(value)}>{percentage(value)}</Badge>{#if value!==null}<progress max="100" value={value} aria-label={copy.percent}></progress>{/if}</td><td data-label={copy.submittedTime}>{date(participant.submitted_at)}</td></tr>{/each}
       </tbody></table></div>
       {#if !filtered.length}<p class="empty">{search ? copy.noMatches : copy.noParticipants}</p>{/if}
     </section>
@@ -172,11 +188,11 @@
       <ErrorMessage code={analyticsError} />
       {#if analytics && finalized}
         <p class="muted">{copy.finalizedAttempts}: {number(finalized)}</p>
-        <div class="stat-grid">{#each metrics as metric}<div class="stat"><span>{copy.metrics[metric]}</span><strong>{number(analytics.score[metric])}</strong><span>{percentage(analytics.percent[metric])}</span></div>{/each}</div>
-        <h2>{copy.distribution}</h2>
-        <div class="histogram" role="group" aria-label={copy.distribution}>{#each analytics.distribution as count,index}<div class="bucket"><strong>{number(count)}</strong><div class="bar-track"><div class="bar" style:height={(count/histogramMax*100)+'%'}></div></div><span>{number(index*10)}–{number((index+1)*10)}</span></div>{/each}</div>
+        <div class="chart-grid"><div class="stat"><h2>{copy.metrics.average}</h2><RingGauge label={copy.metrics.average} value={analytics.percent.average}/></div><div class="stat"><h2>{copy.distribution}</h2><ColumnChart label={copy.distribution} items={analytics.distribution.map((value,index)=>({label:number(index*10)+'–'+number((index+1)*10),value,tone:tone(index*10)}))}/></div></div>
         <h2>{copy.questionAnalysis}</h2>
-        {#each analytics.questions as question,index (question.question_id)}<details><summary><span dir="auto">{number(index+1)}. {question.text}</span><strong>{percentage(question.correct_percent)} {copy.correct}</strong><div class="question-track"><div style:width={question.correct_percent+'%'}></div></div></summary><div class="breakdown"><p>{copy.unanswered}: {percentage(question.unanswered_percent)}</p>{#each question.options as option}<div class="option-row"><span dir="auto">{option.text}</span><strong>{number(option.count)} · {percentage(option.count/finalized*100)}</strong></div><div class="question-track option-track"><div style:width={(option.count/finalized*100)+'%'}></div></div>{/each}</div></details>{/each}
+        {#if difficulty.length}<div class="chart-grid"><div class="stat"><Badge tone="error">{copy.hardestQuestions}</Badge><b dir="auto">{difficulty[0].text}</b>{percentage(difficulty[0].correct_percent)}</div><div class="stat"><Badge tone="success">{copy.easiestQuestions}</Badge><b dir="auto">{difficulty[difficulty.length-1].text}</b>{percentage(difficulty[difficulty.length-1].correct_percent)}</div></div>{/if}
+        <BarList label={copy.questionAnalysis} items={difficulty.map(question=>({label:question.text,value:question.correct_percent,tone:tone(question.correct_percent)}))} onselect={index=>{selectedQuestion=difficulty[index];breakdownOpen=true}}/>
+        <Dialog label={copy.optionBreakdown} bind:open={breakdownOpen}>{#if selectedQuestion}<h2 dir="auto">{selectedQuestion.text}</h2><p>{copy.unanswered}: {percentage(selectedQuestion.unanswered_percent)}</p><BarList label={copy.optionBreakdown} items={selectedQuestion.options.map(option=>({label:option.text,value:option.count/finalized*100}))}/>{/if}<button onclick={()=>breakdownOpen=false}>{copy.close}</button></Dialog>
       {:else if analytics}<EmptyState title={copy.noAnalytics}/>{:else if !analyticsError}<Skeleton label={copy.waiting}/>{/if}
     </section>
   {/if}
@@ -197,7 +213,7 @@
   .tabs button { border: 0; border-radius: var(--radius) var(--radius) 0 0; background: transparent; color: var(--muted); padding-inline: var(--space-4); }
   .tabs button.active { color: var(--primary); border-block-end: 3px solid var(--primary); background: var(--primary-soft); }
   .stat-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(8rem,100%),1fr)); gap: var(--space-2); margin-block-end: var(--space-4); }
-  .stat { display: grid; gap: var(--space-1); background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-3); }
+  .stat { display: grid; align-content:start; gap: var(--space-1); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-3); box-shadow:var(--shadow-sm); min-inline-size:0; overflow-wrap:anywhere; }
   .stat span { color: var(--muted); font-size: .9rem; }
   .stat strong { font-size: 1.7rem; }
   .search { margin-block-end: var(--space-2); }
@@ -212,21 +228,14 @@
   .danger { color: var(--error); border-color: var(--error); }
   .danger-zone { margin-block: var(--space-4); }
   .empty { text-align: center; color: var(--muted); padding-block: var(--space-5); }
-  .table-scroll { overflow-x: auto; margin-block-start: var(--space-3); max-inline-size: 100%; }
+  .table-scroll { overflow: auto; max-block-size:36rem; margin-block-start: var(--space-3); max-inline-size: 100%; }
   table { border-collapse: collapse; inline-size: 100%; text-align: start; white-space: nowrap; }
   th,td { padding: var(--space-2); text-align: start; border-block-end: 1px solid var(--border); }
   th button { border: 0; background: transparent; padding: var(--space-1); }
-  .histogram { display: grid; grid-template-columns: repeat(10,minmax(0,1fr)); gap: .25rem; margin-block: var(--space-3) var(--space-5); }
-  .bucket { display: grid; grid-template-rows: auto 8rem auto; text-align: center; font-size: clamp(.6rem,1.5vw,.85rem); }
-  .bar-track { display: flex; align-items: end; background: var(--bg); border-block-end: 1px solid var(--border); }
-  .bar { inline-size: 100%; background: var(--primary); border-radius: .2rem .2rem 0 0; }
-  details { border: 1px solid var(--border); border-radius: var(--radius); margin-block: var(--space-2); padding: var(--space-2); }
-  summary { cursor: pointer; overflow-wrap: anywhere; }
-  summary strong { display: block; color: var(--success); }
-  .question-track { background: var(--bg); border-radius: var(--radius); block-size: .65rem; overflow: hidden; margin-block: var(--space-1); }
-  .question-track div { background: var(--success); block-size: 100%; }
-  .option-track div { background: var(--primary); }
-  .breakdown { padding: var(--space-2); }
-  .option-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2); overflow-wrap: anywhere; }
+  thead{position:sticky;inset-block-start:0;background:var(--surface);z-index:1}
+  tbody tr:nth-child(even){background:var(--surface-muted)}
+  progress{display:block;inline-size:min(100%,8rem);block-size:.45rem;accent-color:var(--primary);margin-block:var(--space-1)}
+  .chart-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:var(--space-3);margin-block:var(--space-3)}
+  @media(max-width:40rem){.table-scroll{max-block-size:none}table,tbody,tr,td{display:block;white-space:normal}thead{position:static;display:block}thead tr{display:flex;flex-wrap:wrap}thead th:first-child{display:none}tbody tr{padding:var(--space-2);margin-block:var(--space-2);border:1px solid var(--border);border-radius:var(--radius)}td{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--space-2);overflow-wrap:anywhere}td::before{content:attr(data-label);color:var(--muted);font-size:var(--font-sm)}}
   @media(max-width: 40rem) { .tabs { border: 1px solid var(--border); border-radius: var(--radius); padding: .2rem; gap: .2rem; } .tabs button { flex: 1; padding-inline: .3rem; border-radius: var(--radius); } .tabs button.active { border: 0; } .participant button { inline-size: 100%; } }
 </style>

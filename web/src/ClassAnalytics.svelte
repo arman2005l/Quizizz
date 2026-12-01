@@ -1,5 +1,9 @@
 <script>
   import Skeleton from './lib/ui/Skeleton.svelte';
+  import LineAreaChart from './lib/charts/LineAreaChart.svelte';
+  import HeatmapGrid from './lib/charts/HeatmapGrid.svelte';
+  import Sparkline from './lib/charts/Sparkline.svelte';
+  import BarList from './lib/charts/BarList.svelte';
   import {onMount} from 'svelte';
   import {api,errorCode} from './api.js';
   import {language,messages,formatDate,formatNumber} from './preferences.js';
@@ -48,9 +52,7 @@
     catch(failure){error=errorCode(failure);}
     finally{pending=false;}
   });
-  let chartWidth=$derived(Math.max(320,(data?.exams.length??0)*54+56));
-  /** @param {number} index */
-  function chartX(index) {return 44+index*54;}
+  let examLabels=$derived((data?.exams??[]).map(exam=>exam.quiz_title+' · '+formatDate(exam.date,$language)));
 </script>
 
 <a class="back-link" href="/">{copy.backToQuizzes}</a>
@@ -71,20 +73,7 @@
   <section class="panel">
     <h2>{copy.classTrend}</h2>
     {#if data.exams.length}
-      <div class="scroll">
-        <svg role="img" aria-label={copy.classTrend} width={chartWidth} height="180" viewBox={'0 0 '+chartWidth+' 180'} style:direction="ltr">
-          {#each [0,25,50,75,100] as tick}
-            <line x1="38" x2={chartWidth-8} y1={144-tick*1.2} y2={144-tick*1.2} stroke="var(--border)"/>
-            <text x="32" y={148-tick*1.2} text-anchor="end" fill="var(--muted)" font-size="10">{number(tick)}%</text>
-          {/each}
-          {#each data.exams as exam,index (exam.exam_id)}
-            <rect x={chartX(index)} y={144-Math.min(100,Math.max(0,exam.average_percent))*1.2} width="34" height={Math.min(100,Math.max(0,exam.average_percent))*1.2} rx="3" fill="var(--primary)">
-              <title>{exam.quiz_title} · {formatDate(exam.date,$language)} · {percent(exam.average_percent)}</title>
-            </rect>
-            <text x={chartX(index)+17} y="162" fill="var(--text)" text-anchor="middle" font-size="11">{number(index+1)}</text>
-          {/each}
-        </svg>
-      </div>
+      <LineAreaChart label={copy.classTrend} items={data.exams.map((exam,index)=>({label:examLabels[index],value:exam.average_percent}))}/>
       <div class="scroll">
         <table>
           <thead><tr><th scope="col">#</th><th scope="col">{copy.quizTitle}</th><th scope="col">{copy.examDate}</th><th scope="col">{copy.totalParticipants}</th><th scope="col">{copy.metrics.average}</th><th scope="col">{copy.metrics.median}</th></tr></thead>
@@ -103,18 +92,22 @@
     </div>
     {#if students.length}
       <p class="muted">{copy.approximateMatchHint}</p>
+      <h3>{copy.studentHeatmap}</h3>
+      <HeatmapGrid label={copy.studentHeatmap} columns={examLabels} rows={students.map(student=>({label:student.name+(student.match_basis==='name_approx'?' · '+copy.approximateMatch:''),values:(data?.exams??[]).map(exam=>student.history?.[exam.exam_id]??null)}))} legend={[{label:'80–100%',tone:'success'},{label:'50–79%',tone:'primary'},{label:'30–49%',tone:'warning'},{label:'0–29%',tone:'error'},{label:copy.missingAttempt,tone:'muted'}]}/>
       <div class="scroll">
         <table>
           <thead><tr>
             {#each columns as [key,label] (key)}
               <th scope="col" aria-sort={sortState(key)}><button onclick={()=>sort(key)}>{label}{#if sortBy===key} {ascending?'↑':'↓'}{/if}</button></th>
             {/each}
+            <th scope="col">{copy.trend}</th>
           </tr></thead>
           <tbody>{#each students as student}
             <tr>
               <td dir="auto">{student.name}</td><td dir="auto">{student.student_id||'—'}</td>
               <td>{#if student.match_basis==='name_approx'}<span class="approx">{copy.approximateMatch}</span>{:else}{copy.studentId}{/if}</td>
               <td>{number(student.exams_taken)}</td><td>{number(student.exams_missed)}</td><td>{percent(student.average_percent)}</td><td>{percent(student.best_percent)}</td><td>{percent(student.latest_percent)}</td>
+              <td><Sparkline label={student.name+' · '+copy.trend} items={(data?.exams??[]).map((exam,index)=>({label:examLabels[index],value:student.history?.[exam.exam_id]??null}))}/></td>
             </tr>
           {/each}</tbody>
         </table>
@@ -124,15 +117,7 @@
   <section class="panel">
     <h2>{copy.hardestQuestions}</h2>
     {#if data.questions.length}
-      <ol class="difficulty">
-        {#each data.questions as question (question.question_id)}
-          <li>
-            <div class="row"><strong class="grow" dir="auto">{question.text}</strong><b>{percent(question.correct_percent)}</b></div>
-            <p class="muted"><bdi>{question.quiz_title}</bdi> · {number(question.attempts)} {copy.finalizedAttempts}</p>
-            <div class="meter"><span style:inline-size={Math.min(100,Math.max(0,question.correct_percent))+'%'}></span></div>
-          </li>
-        {/each}
-      </ol>
+      <BarList label={copy.hardestQuestions} items={data.questions.map(question=>({label:question.text+' · '+question.quiz_title,value:question.correct_percent,tone:question.correct_percent>=80?'success':question.correct_percent>=50?'primary':question.correct_percent>=30?'warning':'error'}))}/>
     {:else}<p class="muted">{copy.noClassQuestions}</p>{/if}
   </section>
 {/if}
@@ -146,8 +131,4 @@
   th,td{padding:var(--space-2);border-block-end:1px solid var(--border);text-align:start;white-space:nowrap}
   th button{border:0;background:transparent;text-align:start;padding-inline:0}
   .approx{background:var(--warning-soft);color:var(--warning);padding:var(--space-1);border-radius:var(--radius)}
-  .difficulty{display:grid;gap:var(--space-3);padding-inline-start:var(--space-4)}
-  .difficulty p{margin-block:var(--space-1)}
-  .meter{block-size:.5rem;background:var(--primary-soft);border-radius:var(--radius)}
-  .meter span{display:block;block-size:100%;background:var(--primary);border-radius:inherit}
 </style>

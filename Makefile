@@ -2,7 +2,10 @@ GOOSE ?= go run github.com/pressly/goose/v3/cmd/goose@v3.26.0
 SQLC ?= go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.30.0
 VITE_HOST ?= localhost
 
-.PHONY: dev build migrate test generate
+.PHONY: dev build migrate test generate seed
+
+seed:
+	go run ./cmd/seed
 
 dev:
 	npm ci --prefix web

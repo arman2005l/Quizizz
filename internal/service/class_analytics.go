@@ -31,14 +31,15 @@ type ClassExamSummary struct {
 }
 
 type ClassStudent struct {
-	Name           string  `json:"name"`
-	StudentID      string  `json:"student_id"`
-	MatchBasis     string  `json:"match_basis"`
-	ExamsTaken     int     `json:"exams_taken"`
-	ExamsMissed    int     `json:"exams_missed"`
-	AveragePercent float64 `json:"average_percent"`
-	BestPercent    float64 `json:"best_percent"`
-	LatestPercent  float64 `json:"latest_percent"`
+	Name           string            `json:"name"`
+	StudentID      string            `json:"student_id"`
+	MatchBasis     string            `json:"match_basis"`
+	ExamsTaken     int               `json:"exams_taken"`
+	ExamsMissed    int               `json:"exams_missed"`
+	AveragePercent float64           `json:"average_percent"`
+	BestPercent    float64           `json:"best_percent"`
+	LatestPercent  float64           `json:"latest_percent"`
+	History        map[int64]float64 `json:"history"`
 }
 
 type ClassQuestionDifficulty struct {
@@ -120,10 +121,11 @@ func CalculateClassAnalytics(exams []ClassExam) ClassAnalytics {
 				if NormalizeStudent(attempt.StudentID) != "" {
 					basis = "student_id"
 				}
-				acc = &studentAccumulator{student: ClassStudent{MatchBasis: basis}}
+				acc = &studentAccumulator{student: ClassStudent{MatchBasis: basis, History: map[int64]float64{}}}
 				students[key] = acc
 			}
 			percent := Percent(attempt.Score, attempt.MaxScore)
+			acc.student.History[exam.ID] = percent
 			acc.student.Name, acc.student.StudentID = attempt.Name, attempt.StudentID
 			acc.student.ExamsTaken++
 			acc.student.LatestPercent = percent

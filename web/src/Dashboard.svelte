@@ -4,7 +4,8 @@
   import {onMount} from 'svelte';
   import {api, errorCode} from './api.js';
   import ErrorMessage from './ErrorMessage.svelte';
-  import {language, messages} from './preferences.js';
+  import {language, messages, formatDate, formatNumber} from './preferences.js';
+  import Badge from './lib/ui/Badge.svelte';
 
   /** @type {{account: boolean}} */
   let {account} = $props();
@@ -22,6 +23,9 @@
   let description = $state('');
   let mode = $state('');
   let selectedID = $state(0);
+  let drawer=$state(false);
+  /** @type {Record<number,import('./api.js').Exam|undefined>} */
+  let latest=$state({});
   /** @type {HTMLDialogElement} */
   let dialog;
 
@@ -36,6 +40,12 @@
   }
   async function loadQuizzes() {
     quizzes = await api('/quizzes' + (account ? '?class=' + filter : ''));
+    const histories=await Promise.allSettled(quizzes.map(async quiz=>[quiz.id,(await api('/quizzes/'+quiz.id+'/exams'))[0]]));
+    latest=Object.fromEntries(histories.filter(item=>item.status==='fulfilled').map(item=>item.value));
+  }
+  /** @param {number} id @param {boolean} start */
+  function quickAction(id,start){
+    void run(async()=>{const row=await api('/quizzes/'+id+(start?'/start-exam':'/duplicate'),'POST');location.assign(start?'/quizzes/'+id+'/exams/'+row.id:'/quizzes/'+row.id)});
   }
   /** @param {string} action @param {import('./api.js').Class} [item] */
   function openDialog(action, item) {
@@ -79,20 +89,25 @@
   }
 </script>
 
+<div class="dashboard" class:with-classes={account}>
+{#if account}
+  <aside class="panel class-sidebar" class:expanded={drawer}>
+    <button class="drawer-toggle" aria-expanded={drawer} onclick={()=>drawer=!drawer}>{copy.classes} {drawer?'▴':'▾'}</button>
+    <div class="class-links">
+      <h2>{copy.classes}</h2>
+      {#each [{id:'all',name:copy.allClasses},{id:'unassigned',name:copy.unassigned},...classes.map(item=>({id:String(item.id),name:item.name}))] as item}
+        <button class:chosen={filter===item.id} aria-pressed={filter===item.id} disabled={pending} onclick={()=>{filter=item.id;drawer=false;void run(loadQuizzes)}}><span dir="auto">{item.name}</span></button>
+      {/each}
+      <button onclick={()=>openDialog('create')} disabled={pending}>＋ {copy.createClass}</button>
+    </div>
+  </aside>
+{/if}
 <section class="panel">
   <h2>{copy.quizzes}</h2>
   <ErrorMessage code={error} />
   {#if pending}<Skeleton label={copy.waiting}/>{/if}
   {#if account}
     <div class="row">
-      <label class="grow">{copy.classes}
-        <select bind:value={filter} onchange={() => run(loadQuizzes)} disabled={pending}>
-          <option value="all">{copy.allClasses}</option>
-          {#each classes as item (item.id)}<option value={String(item.id)}>{item.name}</option>{/each}
-          <option value="unassigned">{copy.unassigned}</option>
-        </select>
-      </label>
-      <button disabled={pending} onclick={() => openDialog('create')}>{copy.createClass}</button>
       {#each classes.filter(item => String(item.id) === filter) as item (item.id)}
         <a href={'/classes/'+item.id}>{copy.classAnalytics}</a>
         <button disabled={pending} onclick={() => openDialog('rename', item)}>{copy.renameClass}</button>
@@ -112,7 +127,10 @@
     <ul class="tile-list">
       {#each quizzes as quiz (quiz.id)}
         <li>
-          <a href={'/quizzes/' + quiz.id} dir="auto">{quiz.title}</a>
+          <div class="quiz-heading"><Badge>{classes.find(item=>item.id===quiz.class_id)?.name??copy.unassigned}</Badge><h3 dir="auto"><a href={'/quizzes/' + quiz.id}>{quiz.title}</a></h3>
+          <p class="muted">{copy.lastRun}: {latest[quiz.id]?formatDate(latest[quiz.id]?.starts_at??'',$language):copy.neverRun}</p>
+          {#if latest[quiz.id]}<p class="muted">{copy.totalParticipants}: {formatNumber(latest[quiz.id]?.participant_count??0,$language)}</p>{/if}</div>
+          <div class="row"><button class="primary" disabled={pending} onclick={()=>quickAction(quiz.id,true)}>{copy.startExam}</button><a href={'/quizzes/'+quiz.id}>{copy.editQuiz}</a><button disabled={pending} onclick={()=>quickAction(quiz.id,false)}>{copy.duplicateQuiz}</button></div>
           {#if account}
             <label>{copy.moveToClass}
               <select value={quiz.class_id === null ? '' : String(quiz.class_id)} disabled={pending}
@@ -127,6 +145,7 @@
     </ul>
   {/if}
 </section>
+</div>
 <dialog bind:this={dialog} class="panel">
   <form onsubmit={saveClass}>
     <h2>{mode === 'create' ? copy.createClass : mode === 'rename' ? copy.renameClass : copy.deleteClass}</h2>
@@ -145,5 +164,15 @@
 </dialog>
 <style>
   dialog { color: var(--text); max-inline-size: min(92vw, 32rem); }
-  .tile-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+  .dashboard{display:grid;gap:var(--space-3);align-items:start}
+  .with-classes{grid-template-columns:minmax(0,14rem) minmax(0,1fr)}
+  .class-sidebar{padding:var(--space-3)}
+  .class-links{display:grid;gap:var(--space-2)}
+  .class-links button{text-align:start;overflow-wrap:anywhere}
+  .class-links .chosen{color:var(--primary);background:var(--primary-soft);border-color:var(--primary)}
+  .drawer-toggle{display:none}
+  .tile-list{grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr))}
+  .tile-list li{display:grid;align-content:start;gap:var(--space-3);padding:var(--space-3);background:var(--surface);box-shadow:var(--shadow-sm);overflow-wrap:anywhere}
+  .quiz-heading p{margin-block:var(--space-1);font-size:var(--font-sm)}
+  @media(max-width:48rem){.with-classes{grid-template-columns:minmax(0,1fr)}.drawer-toggle{display:block;width:100%}.class-links{display:none}.expanded .class-links{display:grid;margin-block-start:var(--space-2)}}
 </style>

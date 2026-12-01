@@ -1,4 +1,5 @@
 export default {
+  rank: 'رتبه', finished: 'پایان‌یافته', easiestQuestions: 'آسان‌ترین سؤال‌ها', optionBreakdown: 'توزیع پاسخ گزینه‌ها', studentHeatmap: 'عملکرد دانش‌آموزان در آزمون‌ها', missingAttempt: 'غایب', lastRun: 'آخرین آزمون', neverRun: 'هنوز برگزار نشده', editQuiz: 'ویرایش آزمون', close: 'بستن', trend: 'روند',
   studentDetails: 'مشخصات شما', examRules: 'پیش از شروع', answerQuestions: 'پاسخ به سؤال‌ها', reviewAnswers: 'مرور پاسخ‌ها',
   nameRequired: 'لطفاً نام خود را وارد کنید.', studentIdHint: 'در صورت نیاز معلم وارد کنید.', timeRemaining: 'زمان باقی‌مانده',
   answered: 'پاسخ داده‌شده', reviewHint: 'پیش از ثبت، پاسخ‌هایتان را بررسی کنید.', reviewLocked: 'در این آزمون بازگشت به سؤال‌های قبلی ممکن نیست.',

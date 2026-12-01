@@ -52,6 +52,13 @@ func TestCalculateClassAnalytics(t *testing.T) {
 				averages = append(averages, summary.AveragePercent)
 				medians = append(medians, summary.MedianPercent)
 			}
+			for index := range got.Students {
+				history := got.Students[index].History
+				if len(history) != got.Students[index].ExamsTaken {
+					t.Fatalf("history: %v", history)
+				}
+				got.Students[index].History = nil
+			}
 			if !reflect.DeepEqual(participants, tc.participants) || !reflect.DeepEqual(averages, tc.averages) || !reflect.DeepEqual(medians, tc.medians) || !reflect.DeepEqual(got.Students, tc.students) || got.OverallAverage != tc.overall || got.AverageParticipation != tc.participation || got.ExamsHeld != len(tc.exams) {
 				t.Fatalf("analytics: %+v", got)
 			}

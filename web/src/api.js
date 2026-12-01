@@ -9,7 +9,7 @@
 /** @typedef {{id:number,prompt:string,options:{id:string,text:string}[],chosen_option_id:string|null,correct_option_id:string,is_correct:boolean,points_earned:number,points_possible:number}} ResultQuestion */
 /** @typedef {{score:number,max_score:number,percent:number,questions?:ResultQuestion[]}} StudentReview */
 /** @typedef {StudentReview & {id:number,exam_title:string,quiz_title:string,exam_date:string,status:string}} SavedResult */
-/** @typedef {{name:string,student_id:string,match_basis:'student_id'|'name_approx',exams_taken:number,exams_missed:number,average_percent:number,best_percent:number,latest_percent:number}} ClassStudent */
+/** @typedef {{name:string,student_id:string,match_basis:'student_id'|'name_approx',exams_taken:number,exams_missed:number,average_percent:number,best_percent:number,latest_percent:number,history:Record<string,number>}} ClassStudent */
 /** @typedef {{exam_id:number,quiz_id:number,quiz_title:string,date:string,participants:number,average_percent:number,median_percent:number}} ClassExamSummary */
 /** @typedef {{question_id:number,quiz_id:number,quiz_title:string,text:string,attempts:number,correct_percent:number}} ClassQuestionDifficulty */
 /** @typedef {{class:Class,exams:ClassExamSummary[],students:ClassStudent[],questions:ClassQuestionDifficulty[],exams_held:number,average_participation:number,overall_average:number}} ClassAnalytics */

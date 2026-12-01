@@ -121,6 +121,12 @@ a { color: var(--primary); }
 .ui-badge { display: inline-flex; align-items: center; gap: var(--space-1); border-radius: var(--radius-pill); padding: .25rem var(--space-2); background: var(--primary-soft); color: var(--primary); font-size: var(--font-sm); font-weight: 650; }
 .ui-badge.success { background: var(--success-soft); color: var(--success); }
 .ui-badge.error { background: var(--error-soft); color: var(--error); }
+.ui-badge.warning { background: var(--warning-soft); color: var(--warning); }
+.chart-sr { position:absolute; inline-size:1px; block-size:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.chart-enter { position:relative; animation:page-enter var(--duration-normal) var(--easing); min-inline-size:0; }
+.chart-tooltip{position:absolute;inset-inline:var(--space-1);inset-block-end:100%;z-index:3;background:var(--text);color:var(--bg);padding:var(--space-1) var(--space-2);border-radius:var(--radius-sm);font-size:var(--font-sm);overflow-wrap:anywhere;pointer-events:none}
+.chart-tooltip[hidden]{display:none}
+.chart-enter svg [tabindex]:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
 .ui-skeleton { display: grid; gap: var(--space-2); padding-block: var(--space-3); }
 .ui-skeleton span { display: block; block-size: 1rem; border-radius: var(--radius-pill); background: var(--surface-muted); }
 .ui-skeleton span:last-child { inline-size: 65%; }

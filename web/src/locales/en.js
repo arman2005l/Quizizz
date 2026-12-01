@@ -1,4 +1,5 @@
 export default {
+  rank: 'Rank', finished: 'Finished', easiestQuestions: 'Easiest questions', optionBreakdown: 'Option breakdown', studentHeatmap: 'Student performance by exam', missingAttempt: 'Absent', lastRun: 'Last run', neverRun: 'Not run yet', editQuiz: 'Edit quiz', close: 'Close', trend: 'Trend',
   studentDetails: 'Your details', examRules: 'Before you begin', answerQuestions: 'Answer questions', reviewAnswers: 'Review answers',
   nameRequired: 'Please enter your name.', studentIdHint: 'If your teacher requires one.', timeRemaining: 'Time remaining',
   answered: 'Answered', reviewHint: 'Check your answers before submitting.', reviewLocked: 'Previous questions are locked for this exam.',

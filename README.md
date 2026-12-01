@@ -20,6 +20,12 @@ Open the address printed by Vite. The frontend proxies API and health requests t
 `127.0.0.1:8080` by default; use `VITE_API_TARGET` to proxy to a different backend.
 `make dev` defaults to non-Secure cookies for local HTTP only.
 
+For a local demo, migrate first, then run `APP_ENV=development make seed`.
+Sign in as `demo@quickquiz.example` with password `DemoQuiz2026!` to explore
+two classes, four quizzes and twelve completed exams. Re-running replaces
+only this demo teacher's account and data in the configured database.
+The seed command refuses to run without `APP_ENV=development`.
+
 `make test` runs the Go tests. Run `npm ci --prefix web` followed by
 `npm run check --prefix web` for frontend checks. Run `make generate` after
 changing SQL queries or schema. `make build` emits `bin/quickquiz`, a Go binary
